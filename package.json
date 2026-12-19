@@ -1,0 +1,16 @@
+{
+  "name": "research-memory-cli",
+  "version": "0.1.0-rc.2",
+  "description": "Project-local research records, evidence checks and reproducible handoffs for AI-assisted research",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=24.14.0" },
+  "bin": { "research-memory": "bin/research-memory.js" },
+  "files": ["bin", "src", "skills", "adapters", "examples", "templates", "docs", "README_EN.md", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE"],
+  "scripts": {
+    "test": "node --test",
+    "demo": "node examples/demo.js",
+    "audit:release": "node scripts/audit-release.js"
+  }
+}

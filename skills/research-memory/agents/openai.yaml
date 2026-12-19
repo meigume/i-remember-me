@@ -1,0 +1,4 @@
+interface:
+  display_name: "Research Memory"
+  short_description: "Track research changes and verify evidence across sessions"
+  default_prompt: "Use $research-memory to review current project evidence and record verified changes."

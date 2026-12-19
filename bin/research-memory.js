@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {init, open, number, begin, finish, current, tags, detail, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
+import {inside, safeName, problems, readInput, json, atomic} from '../src/files.js'
+import {render} from '../src/views.js'
+import {freeze, verify, backup, restore} from '../src/snapshot.js'
+import {connect, preview, sync} from '../src/github.js'
+import {setup} from '../src/setup.js'
+
+const help = [
+  'Research Memory · Node.js 24.14+',
+  'init [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
+  'begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE | finish TASK AGENT INPUT.json|-|unchanged [--offline]',
+  'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
+  'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
+  'preview | connect OWNER/REPO | sync APPROVAL [--auto] | disconnect',
+  'Use init --assistants for a new study, setup for an existing database. Remote publication is disabled by default.'
+].join('\n')
+function audit(db) {
+  const cutoff=new Date(Date.now()-7*86400000).toISOString()
+  const tasks=db.prepare('SELECT * FROM task WHERE started>=? OR closed IS NULL').all(cutoff)
+  const events=db.prepare('SELECT * FROM signal WHERE at>=?').all(cutoff)
+  const agents=[...new Set([...tasks,...events].map(r=>r.agent))]
+  return agents.map(agent=>{
+    const own=tasks.filter(t=>t.agent===agent)
+    const writes=events.filter(e=>e.agent===agent)
+    return {agent,started:own.filter(t=>t.started>=cutoff).length,open:own.filter(t=>!t.closed).map(t=>t.id),
+      completed:own.filter(t=>t.closed).length,signals:writes.length,
+      unmatched:writes.filter(e=>e.task===null).map(e=>({at:e.at,topic:e.topic}))}
+  })
+}
+function check(db) {
+  const versions=verifyDB(db)
+  const risks=Object.fromEntries(problems(current(db)))
+  const overdue=db.prepare('SELECT id,agent,topic FROM task WHERE closed IS NULL AND started<?').all(new Date(Date.now()-86400000).toISOString())
+  const snapshots=db.prepare('SELECT name FROM frozen').all().map(x=>verify(db,x.name))
+  const unmatched=audit(db).flatMap(a=>a.unmatched.map(s=>({...s,agent:a.agent})))
+  const remote=state(db,'github')
+  const pending=Boolean(remote && remote.approval!==preview(db).approval)
+  const alerts=Object.keys(risks).length+overdue.length+unmatched.length+Number(pending)
+  return {versions,risks,overdue,unmatched,pending,snapshots,alerts}
+}
+function impact(db,id) {
+  const selected=detail(db,id)
+  const all=current(db), seen=new Set([selected.id])
+  const downstream=[]
+  for(const r of all) if(r.depends.some(v=>seen.has(v))) {
+    seen.add(r.id);downstream.push(compact(r))
+  }
+  const paths=new Set(selected.files.map(f=>f.path))
+  const shared=all.filter(r=>!seen.has(r.id) && r.files.some(f=>paths.has(f.path))).map(compact)
+  return {selected:compact(selected),downstream,shared}
+}
+function run(db,cmd,args) {
+  const [a,b,c]=args
+  const lock=fn=>transaction(db,fn)
+  const size=(n,max=n)=>assert(args.length>=n && args.length<=max,'参数数量不符，请查看 --help')
+  const build=()=>lock(()=>render(current(db),tags(db)))
+  switch(cmd) {
+    case 'setup':
+      size(0)
+      return setup()
+    case 'begin':
+      size(2,3)
+      return lock(()=>begin(db,a,b,c))
+    case 'refresh':
+      size(3)
+      return lock(()=>{
+        const t=taskFor(db,a,b)
+        assert.equal(String(t.baseline),c,'原基准不符')
+        const records=current(db).filter(r=>r.topic===t.topic)
+        const base=records.at(-1)?.id??0
+        db.prepare('UPDATE task SET baseline=? WHERE id=?').run(base,t.id)
+        return {task:t.id,baseline:base,changed:records.filter(r=>r.id>t.baseline).map(compact)}
+      })
+    case 'finish': {
+      size(3,4)
+      const offline=args[3]==='--offline'
+      assert(args.length===3||offline,'未知结清选项')
+      const data=c==='unchanged'?undefined:readInput(c)
+      if(offline && data)assert(data.share==null,'离线记录不得附带共享摘要')
+      const receipt=lock(()=>finish(db,a,b,data))
+      try {
+        receipt.views=build()
+        if(data && !offline && state(db,'github')?.auto) receipt.github=sync(db,'auto')
+        return receipt
+      } catch (error) {
+        process.exitCode=3
+        return {...receipt,closed:true,warning:'本地已结清，不要重复提交。请检查 build 和 preview 后重试同步',reason:error.message}
+      }
+    }
+    case 'project': {
+      size(1)
+      const rows=current(db)
+      const risk=problems(rows)
+      return rows.filter(r=>r.topic===a).map(r=>({...compact(r),next:r.next,review:risk.get(r.id)??[]}))
+    }
+    case 'search':
+      size(1,30)
+      return lookup(current(db),args.join(' ')).map(compact)
+    case 'detail':
+      size(1)
+      return detail(db,a)
+    case 'history': {
+      size(1)
+      const row=detail(db,a)
+      return db.prepare('SELECT id,previous,created FROM record WHERE topic=? AND item=? ORDER BY id DESC').all(row.topic,row.item)
+        .map(r=>({...r,tags:tags(db).filter(t=>t.version===r.id).map(t=>t.name)}))
+    }
+    case 'impact':
+      size(1)
+      return impact(db,a)
+    case 'status':
+      size(0)
+      return {open:db.prepare('SELECT * FROM task WHERE closed IS NULL').all(),current:current(db).length,
+        tags:tags(db),frozen:db.prepare('SELECT name,created FROM frozen').all(),github:state(db,'github'),lastDaily:state(db,'lastDaily')}
+    case 'tag':
+      size(2)
+      return lock(()=>{
+        const row=detail(db,b)
+        db.prepare('INSERT INTO tag VALUES(?,?)').run(safeName(a),row.id)
+        render(current(db),tags(db))
+        return {name:a,version:row.id}
+      })
+    case 'freeze':
+      size(2,51)
+      return lock(()=>freeze(db,a,unique(args.slice(1).map(number))))
+    case 'verify':
+      size(1)
+      return verify(db,a)
+    case 'export':
+      size(2)
+      return verify(db,a,b)
+    case 'backup':
+      size(0)
+      return backup(db)
+    case 'build':
+      size(0)
+      return build()
+    case 'signal':
+      size(2)
+      return lock(()=>{
+        safeName(a);safeName(b)
+        const t=db.prepare('SELECT id FROM task WHERE agent=? AND topic=? AND closed IS NULL ORDER BY id DESC LIMIT 1').get(a,b)
+        db.prepare('INSERT INTO signal(agent,topic,at,task) VALUES(?,?,?,?)').run(a,b,now(),t?.id??null)
+        return {registered:t?.id??null}
+      })
+    case 'audit':
+      size(0)
+      return audit(db)
+    case 'check': {
+      size(0)
+      const result=check(db)
+      if(result.alerts)process.exitCode=2
+      return result
+    }
+    case 'daily': {
+      size(0,1)
+      assert(!args.length||a==='--offline','未知巡检选项')
+      const summary={at:now(),views:build()}
+      const last=state(db,'lastBackup')
+      if(!last || Date.now()-Date.parse(last)>=7*86400000) {
+        summary.backup=backup(db)
+        setState(db,'lastBackup',summary.at)
+      }
+      if(!a && state(db,'github')?.auto) {
+        try { summary.github=sync(db,'auto') }
+        catch {summary.syncFailed=true}
+      }
+      const report=check(db)
+      if(summary.syncFailed)report.alerts++
+      atomic(inside('health.json'),json({...summary,...report}))
+      setState(db,'lastDaily',{at:summary.at,alerts:report.alerts})
+      if(report.alerts)process.exitCode=2
+      return {...summary,...report}
+    }
+    case 'preview':
+      size(0)
+      return preview(db)
+    case 'connect':
+      size(1)
+      return lock(()=>connect(db,a))
+    case 'sync':
+      size(1,2)
+      assert(!b||b==='--auto','仅支持 --auto')
+      return sync(db,a,b==='--auto')
+    case 'disconnect':
+      size(0)
+      return lock(()=>{ setState(db,'github',null);return {disconnected:true} })
+    default: throw Error('未知命令，运行 --help')
+  }
+}
+function main([cmd,...args]) {
+  if(!cmd || ['help','--help','-h'].includes(cmd)) return console.log(help)
+  if(cmd==='--version')return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version)
+  if(cmd==='init') {
+    assert(args.length===0 || (args.length===1 && args[0]==='--assistants'),'用法为 init [--assistants]')
+    assert(!fs.existsSync('.research-memory'),'已有 .research-memory，请检查 status，接入助手请用 setup')
+    const result=init()
+    if(args.length) {
+      try { Object.assign(result,setup()) }
+      catch(error) { throw Error('研究库已创建，修复后用 setup 重试。'+error.message) }
+    }
+    return console.log(json(result))
+  }
+  if(cmd==='restore') {
+    assert.equal(args.length,2)
+    return console.log(json(restore(...args)))
+  }
+  const db=open()
+  try { console.log(json(run(db,cmd,args))) }
+  finally {db.close()}
+}
+try { main(process.argv.slice(2)) }
+catch(error) {
+  console.error('research-memory:',error.message.split('\n')[0])
+  process.exitCode=1
+}

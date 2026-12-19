@@ -1,0 +1,15 @@
+# 研究工作区与本地凭据
+.research-memory/
+.env
+.env.*
+*.sqlite*
+*.db
+*.log
+*.tgz
+*.zip
+node_modules/
+.DS_Store
+*.local.json
+.checks/
+research-demo-*/
+work/

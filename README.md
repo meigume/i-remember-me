@@ -1,0 +1,156 @@
+# Research Memory
+
+**换一个会话，仍然找得到上一次用的数据、口径和结果。**
+
+[English](README_EN.md) · [三组教学案例](examples/README.md) · [接入 AI 助手](docs/assistants.md) · [命令参考](docs/cli.md) · [数据安全](SECURITY.md)
+
+Research Memory 为每个研究项目保留一份本地记录。数据修订时，它列出需要复核的表格。论文投稿时，它把指定版本及其登记的上游文件保存下来。研究者和能使用命令行的 AI 助手可以共用同一个项目目录。
+
+**0.1.0-rc.2 · 发布候选版** · [MIT 许可证](LICENSE) · [直接开始安装与 AI 体验](#第一次让-ai-维护研究记录)
+
+需要 Node.js 24.14 或更高版本。没有第三方运行时依赖。默认离线，可单独使用。GitHub 同步为可选实验功能。
+
+## 核心架构
+
+```mermaid
+flowchart TD
+    U["研究人员"] --> C["Codex"]
+    U --> D["DSH"]
+    U --> O["其他命令行助手"]
+    C --> S["Research Memory Skill"]
+    D --> S
+    O --> S
+    S --> T["项目命令行工具"]
+    U --> T
+    T --> M[("本地共享研究记忆 · SQLite")]
+    M --> P["项目进度与数据处理档案"]
+    M --> V["版本、引用关系与投稿冻结"]
+    M --> E["按主题检索复核经验"]
+    M --> A["来源检查、维护审计与备份"]
+    M --> G["单独填写、预览并授权的摘要"]
+    G -.-> H["个人 GitHub 私有研究仓库"]
+    style M fill:#e1f2ee,stroke:#177562,color:#123e35
+    style G fill:#fff3da,stroke:#ad6b04,color:#674200
+```
+
+本地库位于研究项目下的 `.research-memory/`。每个助手在这里登记任务、读取有效版本、保存变更。Markdown 便于阅读，SQLite 保留版本和任务记录。只有主动配置远端并确认共享内容后，才会向指定私有仓库提交摘要。
+
+## 两分钟体验
+
+解压源码，打开项目根目录。下面三条命令不会调用模型、联网或访问个人研究资料。
+
+```sh
+node bin/research-memory.js --help
+node examples/demo.js
+node --test
+```
+
+打开示例输出的 `directory`，查看 `.research-memory/views/README.md` 和 `.research-memory/views/rules.md`。每次运行都会新建一个独立的教学项目。
+
+| 示例 | 实际操作 | 可以观察到什么 |
+|---|---|---|
+| 企业分类 | 将软件纳入服务业口径 | 计数由 2 变为 3，原表被标记待核，投稿版仍能取回原始计数 |
+| 司法公开 | 对照裁判年和公开年 | 当年裁判 2 件，只有 1 件当年公开 |
+| 采购面板 | 先按签约年归属，再按合同去重 | 甲区 1，乙区 0，丙区缺失。前一案例的覆盖检查经验会出现 |
+
+所有示例都使用[专门编写的教学数据](examples/teaching.json)。结果由示例程序计算，不能用于实证研究。
+
+## 第一次让 AI 维护研究记录
+
+下面使用 Windows PowerShell。先装好 Node.js 24.14 或以上版本，在新终端运行 `node --version` 检查。出现 SQLite 的 `ExperimentalWarning` 时，继续查看命令返回的 JSON 和退出码。下载后对照可信来源的 SHA256SUMS 核对包文件。以下 A、B **任选一种**，均不需要全局安装或 GitHub 账号。
+
+### A · 使用源码 ZIP
+
+解压后在含有本 README 和 `bin` 的目录打开 PowerShell。若刚运行了上面的示例，留在原目录即可。
+
+```powershell
+$tool = (Resolve-Path .).ProviderPath
+Set-Location ..
+```
+
+### B · 使用本地安装包 TGZ
+
+在存放安装包的文件夹打开 PowerShell。安装到当前目录下的新文件夹，保持压缩包原名。
+
+```powershell
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.2.tgz
+$tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
+```
+
+### 1. 创建教学项目
+
+继续使用刚才的终端。选择尚不存在的项目名称，避免在已有目录里运行教学示例。
+
+```powershell
+node "$tool/bin/research-memory.js" --version
+New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
+    Set-Location -LiteralPath $_.FullName
+    node "$tool/bin/research-memory.js" init --assistants
+    if ($LASTEXITCODE -eq 0) {
+        Copy-Item "$tool/examples/teaching.json" .
+        node .research-memory/tool/bin/research-memory.js status
+    }
+}
+```
+
+应看到版本 `0.1.0-rc.2`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
+
+### 2. 给助手一项研究任务
+
+用 Codex **打开 my-study 文件夹并新建会话**，允许它在项目中读写文件和执行本地命令。使用 DSH 时，先确认它会加载根目录的 `AGENTS.md`，否则把该文件内容放入它的项目指令并重新打开。直接发送这句话即可。
+
+> 请根据 teaching.json，按地区统计 2021 年签约且 selected 为真的合同数。按地区和合同号去重，区分有记录但未入选和完全没有记录，生成汇总文件并说明规则。
+
+### 3. 确认助手确实记住了
+
+回到 my-study 的 PowerShell，输入以下命令。
+
+```powershell
+node .research-memory/tool/bin/research-memory.js audit
+node .research-memory/tool/bin/research-memory.js status
+node .research-memory/tool/bin/research-memory.js detail 1
+node .research-memory/tool/bin/research-memory.js check
+```
+
+首次成功应看到实际助手名、`completed: 1`、空的 `open`、一条带来源的记录，以及 `alerts: 0`。汇总应为甲区 1、乙区 0、丙区缺失。也可直接打开 `.research-memory/views/README.md` 和 `.research-memory/views/rules.md`。若 audit 为空，先检查打开的文件夹、助手是否加载项目规则、命令执行权限，再检查任务回执。仅有输出表无法证明助手已保存记忆。
+
+再开一个会话，问「上次怎么算的？请改按公告年另存一份平行结果，保留原表。」检查原表仍在、两种口径都能查到，且没有未结任务。
+
+```powershell
+node .research-memory/tool/bin/research-memory.js detail 2
+node .research-memory/tool/bin/research-memory.js audit
+node .research-memory/tool/bin/research-memory.js check
+```
+
+甲区合同在 2021 年签约，2022 年才公告，按 2021 年公告统计时应从 1 变为缺失。乙区仍为 0，丙区仍为缺失。检查第二份记录写清了年份字段的变化，并且第一份记录的文件没有变化。
+
+### 用到自己的研究中
+
+在真实研究目录中运行一次 `node "$tool/bin/research-memory.js" init --assistants`，跳过教学数据复制。已经用本工具初始化的库执行 `setup` 代替 `init --assistants`。已有项目指令不会被替换。输入数据和输出表需自行设置 Git 忽略规则。助手接入、手动记录及排错见[操作说明](docs/assistants.md)和[记录模板](templates/record.json)。
+
+## 研究版本如何维护
+
+| 我想知道 | 使用的命令 |
+|---|---|
+| 当前使用哪个口径 | `project 主题` / `detail 编号` |
+| 同一事项经历过哪些修订 | `history 编号` |
+| 上游修订可能影响哪些成果 | `impact 编号` |
+| 给一条记录起可读名称 | `tag "论文初稿 1.0" 2` |
+| 连同已登记的上游文件一起保存 | `freeze "投稿版 1.0" 2` |
+| 取回该版本到新目录 | `export "投稿版 1.0" restored` |
+
+编号在本项目内递增。比如清洗规则 v1 和表格 v2 可以同时有效。表格用 `depends: [1]` 引用规则。修订规则时沿用原主题和事项名，填写 `previous: 1`。表格会显示待复核。只有确认新旧口径的差异、复算并登记新表后，才更新它的引用。
+
+`tag` 是不可改绑的名称。需要保留当时文件内容时，使用 `freeze`。冻结只覆盖明确登记的文件，不能自动推断脚本依赖、数据库快照、外部服务或计算环境。
+
+## 使用边界
+
+- 助手需要加载[项目规则](docs/assistants.md)并执行命令。安装工具本身不会让模型自动工作。
+- 审计只检查任务回执和已接入的写入信号。不会读取聊天记录。缺少信号时，不能证明没有漏记。
+- 共用同一台机器上的一个目录。多人跨设备实时编辑没有经过验证。请勿把运行中的 SQLite 库放入多人同步目录。
+- 本地数据库和冻结文件没有加密。打包源码和发布研究成果前请阅读[隐私说明](SECURITY.md)。
+- 已在 Windows 进行本地测试。其他系统与真实助手验收状态见[发布说明](docs/release.md)。反馈问题前请阅读[贡献指南](CONTRIBUTING.md)。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。复制或分发本软件及其实质性部分时，请保留原版权声明与许可文本。

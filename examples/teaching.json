@@ -1,0 +1,63 @@
+{
+  "description": "手工设计的教学数据，地区、编号与数值均不对应实际研究对象。",
+  "firms": [
+    {
+      "id": 1,
+      "sector": "服务"
+    },
+    {
+      "id": 2,
+      "sector": "制造"
+    },
+    {
+      "id": 3,
+      "sector": "软件"
+    },
+    {
+      "id": 4,
+      "sector": "服务"
+    }
+  ],
+  "judgments": [
+    {
+      "decided": 2021,
+      "disclosed": 2023
+    },
+    {
+      "decided": 2021,
+      "disclosed": 2021
+    },
+    {
+      "decided": 2022,
+      "disclosed": 2022
+    }
+  ],
+  "areas": [
+    "甲区",
+    "乙区",
+    "丙区"
+  ],
+  "contracts": [
+    {
+      "area": "甲区",
+      "id": "A",
+      "signed": 2021,
+      "posted": 2022,
+      "selected": true
+    },
+    {
+      "area": "甲区",
+      "id": "A",
+      "signed": 2021,
+      "posted": 2022,
+      "selected": true
+    },
+    {
+      "area": "乙区",
+      "id": "B",
+      "signed": 2021,
+      "posted": 2021,
+      "selected": false
+    }
+  ]
+}
