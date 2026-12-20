@@ -6,9 +6,25 @@ I also remember why three rows were dropped, which date I used, and which table 
 
 **One skill, one local folder and an optional private GitHub repository.**
 
+**Trace a result back to the paper that inspired it.** [Explore the research library](#research-library) to follow a question from reading notes to a dataset and an analysis.
+
 Use Codex today, DSH tomorrow and a different assistant a month later. Records stay local by default. Your raw data can stay on your computer.
 
-[中文首页](README.md) · [MIT License](LICENSE) · [Quick start](#try-it) · [Upgrade](docs/release.md#升级已有项目)
+**[Download ZIP](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/research-memory-0.2.0-source.zip) · [Ask AI to install](#ask-ai-to-install) · [Manual setup](#verify-the-download)**
+
+[Project](https://github.com/meigume/i-remember-me) · [0.2.0 release](https://github.com/meigume/i-remember-me/releases/tag/v0.2.0) · [Local TGZ](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/research-memory-cli-0.2.0.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/SHA256SUMS-0.2.0.txt) · [Upgrade](docs/release.md#升级已有项目) · [中文首页](README.md) · [MIT License](LICENSE)
+
+**A handoff in 30 seconds**
+
+Today you ask Codex to count contracts by signing year and remove duplicates. A month later you ask DSH to use publication year and keep the original. The 2021 count for 甲区 changes from **1 to missing** because the contract was published in 2022. 乙区 stays at **zero** because records exist but none qualify.
+
+A compatible assistant reads the project instructions, checks the previous rules and calls the local CLI to save progress after each task. There is no background watcher. Verify completed tasks with `audit`.
+
+**One-minute tour** · Captured from the local report using fictional data. The script runs the CLI under two assistant labels without calling AI models.
+
+![Progress, rules, handoff and impact review](docs/demo/tour.gif)
+
+[Progress](docs/demo/progress.png) · [Rules](docs/demo/rules.png) · [Handoff](docs/demo/handoff.png) · [Impact](docs/demo/impact.png)
 
 ## Contents
 
@@ -42,6 +58,16 @@ Use Codex today, DSH tomorrow and a different assistant a month later. Records s
 
 ```mermaid
 flowchart TD
+    A["Research request"] --> B["Assistant with research-memory"]
+    B <--> C["Local project"]
+    C -.->|"Reviewed summaries only"| D["Optional private GitHub repository"]
+```
+
+<details>
+<summary>How the CLI handles the handoff</summary>
+
+```mermaid
+flowchart TD
     A["Codex, DSH or another compatible assistant"] --> S["research-memory skill"]
     S --> T["Project CLI"]
     T --> L["Local folder · rules, history, evidence and dependencies"]
@@ -49,7 +75,27 @@ flowchart TD
     P -.-> G["Optional private GitHub repository"]
 ```
 
-One way to organize a research collection is to keep six sections for close reading, literature threads, a knowledge graph, research ideas, active studies and data resources. This is a suggested structure for your own notes. The CLI does not automatically build a literature graph.
+</details>
+
+| Goal | What to set up |
+|---|---|
+| Resume your work | Node.js and the local CLI with its bundled skill |
+| Change assistants | Both read instructions and run commands in the same folder |
+| Review summaries elsewhere | Optional private repository. Keep the local project for a full handoff. Plugins are optional. |
+
+#### Research library
+
+[Blank library](templates/library/README.md) · [Fictional study](examples/library/README.md) · [Recording rules](docs/cli.md#科研知识库)
+
+A study links two reading notes, a literature comparison, a graph, a hypothesis, a dataset and the project result. Only verified pairs appear as edges. A change in upstream evidence flags dependent work for review.
+
+![From two readings to a research project](docs/demo/library.gif)
+
+[Home](docs/demo/library-home.png) · [Reading](docs/demo/library-reading.png) · [Ideas](docs/demo/library-ideas.png) · [Projects](docs/demo/library-projects.png)
+
+The recording shows generated Markdown with custom styling and CLI labels. From the source root run `node examples/library/demo.js` and open `home` in a Markdown reader. Expect two readings, one connection and group means of 5 and 2. Follow the links below the graph if your viewer disables node clicks. The fictional example cannot establish causality.
+
+The tutorial creates an empty library. For basic mode use `init --assistants`. Optional private sync shares separately approved summaries only.
 
 The `research-memory` skill guides the handoff. The project's `.research-memory/` folder holds the full history. The private repository receives only approved summaries. You still need the local project to resume the full study.
 
@@ -78,37 +124,92 @@ The CLI works without a remote repository. Its sync feature does not upload your
 
 **Privacy settings travel with the record.** Set `"localOnly": true` when recording work on sensitive data. Later revisions inherit this restriction across assistants. Create a separate reviewed aggregate for sharing. See [security limits](SECURITY.md).
 
+After initialization run this offline check from the study folder.
+
+```powershell
+node .research-memory/tool/bin/research-memory.js safety
+```
+
+Review current `localOnly` and `shared` counts. Investigate any `tracked` or `unignored` data candidates before committing. Ignoring a tracked file does not untrack it. If Git is unavailable or unconfirmed, the check is incomplete. Only use `safety --github` if GitHub CLI may send repository names to verify visibility. Stop before pushing to public or unverified destinations. This check does not inspect history or guarantee confidentiality.
+
 [↑ Contents](#contents)
 
 ## Part II · Your first study
 
 ### Try it
 
-From the extracted source directory, run the following commands.
+**0.2.0 · Preview** · Install [Node.js](https://nodejs.org/en/download) 24.14 or newer. No runtime packages or GitHub account required. Examples use Windows PowerShell.
+
+#### Ask AI to install
+
+Open an empty folder in your assistant, paste this request, then skip to [the first task](#first-task).
+
+```text
+Install i remember me from [0.2.0](https://github.com/meigume/i-remember-me/releases/tag/v0.2.0) here.
+Check Node.js 24.14 or newer. Use local research-memory-0.2.0-source.zip
+and SHA256SUMS-0.2.0.txt or fetch missing files from this release.
+Stop if Node is missing or the SHA256 check fails. Extract into a new folder.
+Create my-study beside it, run init --library --assistants using the extracted bin/research-memory.js
+and copy examples/teaching.json into my-study. Report the version, folder and status.
+Do not overwrite files, change global settings or bind a remote.
+```
+
+#### Verify the download
+
+Download either ZIP or TGZ and the matching checksum list above into a new folder. Type `powershell` into the folder address bar and press Enter. Compare the hash to the line with the same filename, ignoring case. Stop on missing files, a mismatch or an older Node version.
+
+```powershell
+node --version
+Get-FileHash -Algorithm SHA256 -Path ./research-memory-*.zip,./research-memory-*.tgz | Format-List
+Get-Content -Encoding UTF8 ./SHA256SUMS-0.2.0.txt
+```
+
+For TGZ go to [B](#b--local-tgz). For ZIP extract and enter the source folder in the same window.
+
+```powershell
+Expand-Archive -LiteralPath ./research-memory-0.2.0-source.zip -DestinationPath ./memory-source
+Set-Location ./memory-source
+```
+
+Run the offline demo.
 
 ```sh
 node bin/research-memory.js --help
 node examples/demo.js
-node --test
+node bin/research-memory.js --version
 ```
 
-The demo creates a separate folder. It computes three examples from hand-authored teaching data. You can inspect the local Markdown index under `.research-memory/views/`. No model or remote account is required.
+Open `report` in a browser or open `tour.html` in the new `directory`. Explore the four tabs. Expect `alerts: 0`. The demo computes three examples from fictional data without a model or a remote account. For optional source tests run `node --test`.
 
 ### Start a study
 
-Choose one starting point in Windows PowerShell. From the extracted source root, run `$tool = (Resolve-Path .).ProviderPath` and `Set-Location ..`. Alternatively, start next to the verified local package and run these two commands.
+Choose A or B after [verification](#verify-the-download).
+
+#### A · Source ZIP
+
+Stay in the extracted source folder.
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.6.tgz
+$tool = (Resolve-Path .).ProviderPath
+Set-Location ..
+```
+
+#### B · Local TGZ
+
+In the download folder with npm installed, run
+
+```powershell
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.2.0.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
 Use a new folder. The following steps install the local CLI, instructions and skill without changing global configuration.
 
 ```powershell
+node "$tool/bin/research-memory.js" --version
 New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
     Set-Location -LiteralPath $_.FullName
-    node "$tool/bin/research-memory.js" init --assistants
+    node "$tool/bin/research-memory.js" init --library --assistants
     if ($LASTEXITCODE -eq 0) {
         Copy-Item "$tool/examples/teaching.json" .
         node .research-memory/tool/bin/research-memory.js status
@@ -116,7 +217,15 @@ New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
 }
 ```
 
-Open my-study as a new project in a coding assistant that reads AGENTS.md and can run commands. Ask it to save a count of selected contracts signed in 2021 by area from teaching.json, deduplicating by area and contract ID and distinguishing zero from missing. Expect 甲区 1, 乙区 0, 丙区 missing. Run the checks below from my-study. Look for one completed task, no open tasks, a saved record with evidence and zero alerts.
+Expect `0.2.0`, `instructions: created`, `current: 0` and an empty `open`. Open `.research-memory/views/library/README.md` to see six sections. Run `status` to find the library. Merge existing instructions if prompted. Check JSON and exit status after a SQLite ExperimentalWarning.
+
+#### First task
+
+Open my-study in a new Codex or DSH session. Confirm it reads AGENTS.md and can run commands. If necessary add the file contents to project instructions and reopen.
+
+> From teaching.json count selected contracts signed in 2021 by area, deduplicate by area and contract ID, distinguish zero from missing, save a summary and explain the rule.
+
+Expect 甲区 1, 乙区 0, 丙区 missing. Run these checks from my-study. Look for one completed task, no open tasks, a saved record with evidence and zero alerts.
 
 ```powershell
 node .research-memory/tool/bin/research-memory.js audit
@@ -125,7 +234,7 @@ node .research-memory/tool/bin/research-memory.js detail 1
 node .research-memory/tool/bin/research-memory.js check
 ```
 
-For a real project, omit the teaching file. Run `setup` instead of `init --assistants` if you already initialized a database with this CLI. If you see `merge-required`, review and merge the [instructions](adapters/project.md) into your existing project rules before reopening the project.
+For a real project, omit the teaching file. For existing databases, back up and follow the [upgrade instructions](docs/release.md#升级已有项目). If you see `merge-required`, review and merge the [instructions](adapters/project.md) into your project rules before reopening.
 
 #### Verify a handoff
 
@@ -186,6 +295,12 @@ Use `handoff TOPIC` to read the latest work, evidence, review flags and open tas
 
 Use `diff NEW_ID` to compare the rules, files and downstream dependencies with the previous record. When both records include a count with the same unit and scope, the report shows the net change. Compare individual keys to establish which observations entered or left.
 
+#### Everyday prompts
+
+- Where did I stop? Show the evidence for each unresolved issue.
+- If software counts as a service, which tables need updating? Only list the impact.
+- Compare the submitted sample and the current one. Which areas changed and why?
+
 ### Versions and sharing
 
 Each item in a topic starts at edition 1. Use `edition TOPIC ITEM NUMBER` to retrieve earlier work. Keep the numeric record IDs in `previous` and `depends` for provenance. Run `impact ID` to inspect references and downstream results. Assign immutable labels with `tag`. Use `freeze` to preserve the registered files and records together. Backups include frozen evidence but exclude ordinary working files. Protect the database and backup directory like the original research data.
@@ -202,7 +317,7 @@ You can look up a reference from an old notebook using `detail v1` or `detail ID
 
 ### Research skills and plugins
 
-We developed two skills. **Only [research-memory](skills/research-memory/SKILL.md) ships with this release.** Run `init --assistants` and load the [project instructions](docs/assistants.md). This skill guides daily handoffs, revisions and evidence checks. Our separate `project-memory` skill organizes source material, decisions and procedures into a project structure with a short entry card. You can complete the tutorial without it.
+We developed two skills. **Only [research-memory](skills/research-memory/SKILL.md) ships with this release.** Run `init --library --assistants` and load the [project instructions](docs/assistants.md). This skill guides daily handoffs, revisions and evidence checks. Our separate `project-memory` skill organizes source material, decisions and procedures into a project structure with a short entry card. You can complete the tutorial without it.
 
 #### Recall leads with Mneme
 
@@ -243,6 +358,8 @@ We borrowed the idea of [reading in layers](https://docs.openviking.ai/en/concep
 These counts cover bookkeeping calls. Computation, file verification and host approvals still apply.
 
 ### Verification and future work
+
+The local 0.2.0 checks cover Windows ZIP setup, offline TGZ installation and a teaching handoff. The recording uses CLI labels without running a DSH model.
 
 Release 0.1.0-rc.6 passed 18 automated tests and CI on Windows, macOS and Linux. The downloaded package installed offline. Both demos ran without alerts. The personal workflow example above is one observed handoff. Test your own model, permissions and plugins separately.
 

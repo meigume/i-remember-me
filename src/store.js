@@ -40,10 +40,10 @@ export function init() {
   } finally { db.close() }
   return { initialized: true, directory: home, network: false }
 }
-export function open() {
+export function open(readOnly=false) {
   const file = inside('records.sqlite')
   assert(fs.existsSync(file), '当前目录没有研究库，请先运行 init')
-  const db = new DatabaseSync(file)
+  const db = new DatabaseSync(file,{readOnly})
   db.exec('PRAGMA busy_timeout=8000; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF')
   assert(db.prepare('PRAGMA user_version').get().user_version === 1, '数据库版本不兼容')
   return db
@@ -218,6 +218,9 @@ export function finish(db, id, agent, input) {
     assert(input && typeof input==='object' && !Array.isArray(input), '需要记录对象')
     const rows=current(db)
     const old=rows.find(r=>r.topic===t.topic && r.item===input.item)
+    if(old && state(db,'library') && !Object.hasOwn(input,'tags')){
+      input={...input,tags:old.tags.filter(t=>t!=='已核关系')}
+    }
     const body=prepare(input,old,rows,t)
     if (old && Object.keys(body).every(k=>isDeepStrictEqual(body[k],old[k]))) {
       result='duplicate';version=old.id

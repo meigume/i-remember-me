@@ -5,6 +5,8 @@ description: Maintain project-local research records, dependencies and reproduci
 
 # Research Memory
 
+Check status for `library`. When enabled, classify the task with one or more exact tags: 论文精读 (reading), 文献脉络 (literature), 研究想法 (hypothesis), 研究项目 (project, default), 数据资源 (data). Keep tags on revisions. Cite sources and limitations in rule. Use depends for current upstream IDs. For a verified pair only, save a separate 文献脉络 item tagged 已核关系 with a short relation name, a specific rule explaining evidence and exactly two reading IDs. Never infer a link from similar titles. Review the generated library and downstream warnings after saving. Do not publish notes or edit generated pages.
+
 Keep row-level data, logs and identifying examples out of prompts and records. Compute locally and show only necessary aggregates. Suppress small groups and inferable complements. For sensitive work set `"localOnly": true` and `"share": null`. Later revisions inherit the restriction. Create a separate aggregate for approved sharing. Never forward source files to search, messaging or model plugins.
 
 For old references, `detail`, `history` and `impact` also accept v1 or ID-000001 for record 1. Use plain numbers for writes, task IDs and edition numbers.
@@ -19,7 +21,7 @@ Prefer this route in a verified project root when all paths are known, only new 
 
 1. Locate the topic with `search` and inspect `project`, `detail` and `impact`. Pipe UTF-8 JSON such as `{"read":["input.csv"],"write":["result.csv"]}` to `start-local AGENT TOPIC -`. Accept only ordinary project-relative CSV, TSV, XLSX, DTA, SAV, Parquet, Feather, RDS or JSON paths. Confirm the task, briefing and reservation count before touching data. Stop on failure.
 2. Compute and validate in memory first. Create the declared outputs exclusively, never replacing existing files. Reopen and verify them. Keep calculation separate from memory operations.
-3. Pipe a complete record with all new outputs and relevant declared inputs in `files` to `finish-local TASK AGENT -`. Omit `share`. Review the receipt, diff, detail, status and check. If nothing was produced, close with `finish TASK AGENT unchanged --offline`. After an error, inspect status before retrying. Never repeat a closed task.
+3. Pipe a complete record with all new outputs and relevant declared inputs in `files` to `finish-local TASK AGENT -`. Restate the paths if using a new shell. Omit `share`. Review the receipt, detail, files, status and check. Use `diff` only for revisions with a previous version. Check first editions and new parallel items separately. If nothing was produced, close with `finish TASK AGENT unchanged --offline`. After an error, inspect status before retrying. Never repeat a closed task.
 
 ### Standard workflow for other tasks
 

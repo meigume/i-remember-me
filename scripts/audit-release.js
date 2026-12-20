@@ -1,6 +1,7 @@
 // 检查待发行树。仅输出相对文件名和错误种类，不输出可能敏感的正文。
 import fs from 'node:fs'
 import path from 'node:path'
+import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 import {fileURLToPath} from 'node:url'
 
@@ -11,6 +12,21 @@ const shared=['CHANGELOG.md','CONTRIBUTING.md','LICENSE','package.json','README_
   'examples/demo.js','examples/README.md','examples/teaching.json','skills/research-memory/SKILL.md',
   'skills/research-memory/agents/openai.yaml','src/files.js','src/github.js','src/snapshot.js','src/store.js',
   'src/views.js','src/setup.js','src/projects.mjs','adapters/project.md','templates/record.json']
+// 只允许经逐帧复核的教学演示文件。更新时需重新审核原始画面。
+const media={
+  'docs/demo/library-home.png':'QDJ2LOsDxPiYv+F0InWyT6iZk0Uyn2jeq1kej5RmpMo=',
+  'docs/demo/library-ideas.png':'iOaK77luHgwcHieCx9uIl00f+m9kpzzN8wgH6oxVtI4=',
+  'docs/demo/library-projects.png':'LMEKvmTBa8qLU0JIIk66DdY28YUEWDeVEvWgxMdlkeU=',
+  'docs/demo/library-reading.png':'etGf1/gMs1QuTe4sFCQWfrSK4Hf1hBoZcrG/9+PJiPE=',
+  'docs/demo/library.gif':'btPIT4nvRaqr9cB1FtOGC0pmwZIGGYgTGFd+/ZV6AU4=',
+  'docs/demo/handoff.png':'lYSIYiFg5+bHJy08Q5osQdhtwOp96shRVPG+vo17sW8=',
+  'docs/demo/impact.png':'HORDIfYWei14IbAGGUBwA3GC4RlHZGJqLoKBT4OT4nc=',
+  'docs/demo/progress.png':'sT5s+SiII3Tv7nb2aPNqjz+kuod7/al5Gl59sF4G1c8=',
+  'docs/demo/rules.png':'U6I3ZDWVdB3P55FhaGOWM5zgbFwYXTgrwI08GLjX7GA=',
+  'docs/demo/tour.gif':'4dhMA30hrIh1cP1Kvqdi3CdE84FaD1bu4ALpyu/G64A='
+}
+shared.push(...Object.keys(media),'src/library.js','examples/library/demo.js','examples/library/README.md','examples/library/sample.json',
+  'templates/library/README.md',...['reading','literature','graph','projects','ideas','data'].map(s=>'templates/library/'+s+'/README.md'))
 const isPack=process.argv[3]==='--package'
 const allowed=new Set(isPack?shared:[...shared,...sourceOnly])
 const found=new Set()
@@ -40,6 +56,11 @@ const privacy=[
 ]
 let links=0
 for(const name of found) {
+  if(Object.hasOwn(media,name)){
+    const digest=createHash('sha256').update(fs.readFileSync(path.join(root,name))).digest('base64')
+    assert.equal(digest,media[name],'演示文件变化，请重新审核 '+name)
+    continue
+  }
   const text=fs.readFileSync(path.join(root,name),'utf8')
   for (const [label,re] of privacy)assert(!re.test(text),label+' '+name)
   if(name.endsWith('.json'))JSON.parse(text)

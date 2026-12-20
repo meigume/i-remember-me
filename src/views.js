@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { inside, atomic, hash, problems } from './files.js'
+import {libraryPages} from './library.js'
 
 const titles={summary:'进度',rule:'规则',scope:'范围',method:'处理方法',check:'验证',change:'本次变化',next:'限制与下一步'}
 const labels={current:'现行',parallel:'平行',history:'历史',trial:'试算',delivery:'交付'}
@@ -46,7 +47,7 @@ export function pages(rows, risk) {
   return {'README.md':progress.join('\n'),'rules.md':rules.join('\n'),...docs}
 }
 
-export function render(rows, tags) {
+export function render(rows, tags, library=false) {
   const risk=problems(rows)
   const byId=new Map(rows.map(r=>[r.id,r]))
   const names=new Map()
@@ -68,6 +69,10 @@ export function render(rows, tags) {
     for (const f of r.files) lines.push('- '+f.path+' · SHA-256 '+f.sha)
     docs[name]=lines.join('\n')+'\n'
   }
+  if(library){
+    index.splice(4,0,'[科研知识库](library/README.md)','')
+    Object.assign(docs,libraryPages(rows,risk))
+  }
   docs['README.md']=index.join('\n')
   docs['rules.md']=rules.join('\n')
   fs.mkdirSync(inside('views/items'),{recursive:true})
@@ -82,8 +87,9 @@ export function render(rows, tags) {
       if(prior===next[name])continue
       assert.equal(prior,old[name],'生成页有手工编辑，先另存再移走该页')
     }
+    if(name.startsWith('library/'))fs.mkdirSync(inside('views/'+name.slice(0,name.lastIndexOf('/'))),{recursive:true})
     atomic(file,body)
   }
   atomic(manifest,JSON.stringify(next))
-  return { pages:Object.keys(next).length, warnings:risk.size }
+  return { pages:Object.keys(next).length, warnings:risk.size,...(library?{library:'.research-memory/views/library/README.md'}:{}) }
 }

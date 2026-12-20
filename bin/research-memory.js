@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import {spawnSync} from 'node:child_process'
 import {init, open, number, begin, finish, handoff, compare, reserve, release, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
 import {inside, local, hash, safeName, problems, readInput, json, atomic} from '../src/files.js'
 import {render} from '../src/views.js'
@@ -11,8 +12,9 @@ import {projectCommand,preflight} from '../src/projects.mjs'
 
 const help = [
   'Research Memory · Node.js 24.14+',
+  'safety [--github]  Check local Git exposure. Only --github queries GitHub visibility.',
   'register NAME [ALIAS...] | locate NAME | preflight [ROOT]',
-  'init [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
+  'init [--library] [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
   'Read-only detail, history and impact accept 1, v1 or ID-000001 for the same record.',
   'edition TOPIC ITEM NUMBER | begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE',
   'start-local AGENT TOPIC - | finish-local TASK AGENT - (offline, new data files only)',
@@ -23,6 +25,62 @@ const help = [
   'preview | connect OWNER/REPO [FOLDER] | sync APPROVAL [--auto] | sync-due | disconnect',
   'Use init --assistants for a new study, setup for an existing database. Remote publication is disabled by default.'
 ].join('\n')
+// 不读取研究文件正文，不返回路径、远端名称或 Git 错误原文。
+function safety(db,online) {
+  const rows=current(db), binding=state(db,'github'), warnings=[]
+  const result={network:false,bound:Boolean(binding),automatic:Boolean(binding?.auto),
+    localOnly:rows.filter(r=>r.localOnly).length,shared:rows.filter(r=>r.share).length,
+    git:'unknown',warnings}
+  if(rows.some(r=>r.localOnly&&r.share))warnings.push('仅本地事项带有摘要，请暂停同步')
+  const git=(...args)=>spawnSync('git',['--no-optional-locks','-c','core.fsmonitor=false',...args],
+    {encoding:'utf8',windowsHide:true,timeout:15000,maxBuffer:16*1024*1024})
+  const visibility=(repo,id)=>{
+    if(!online)return 'unchecked'
+    if(!/^[\w-]+\/[a-z0-9][\w.-]*$/i.test(repo))return 'unknown'
+    result.network=true
+    const response=spawnSync('gh',['api','--hostname','github.com','repos/'+repo,'--jq','[.full_name,.node_id,.visibility]'],
+      {encoding:'utf8',timeout:20000,windowsHide:true,env:{...process.env,GH_DEBUG:'',GH_PROMPT_DISABLED:'1'}})
+    if(response.status!==0)return 'unknown'
+    const [name,node,access]=JSON.parse(response.stdout)
+    if(name?.toLowerCase()!==repo.toLowerCase() || (id && node!==id))return 'unknown'
+    return ['public','private','internal'].includes(access)?access:'unknown'
+  }
+  if(binding){
+    result.destination=visibility(binding.repo,binding.id)
+    if(result.destination!=='private')warnings.push('同步目标尚未确认为原私有仓库')
+  }
+  const root=git('rev-parse','--is-inside-work-tree')
+  if(root.status!==0 || root.stdout.trim()!=='true'){
+    result.git=root.error?.code==='ENOENT'?'unavailable':'unconfirmed'
+    warnings.push('未确认 Git 工作区，无法检查跟踪和忽略状态')
+    return result
+  }
+  result.git='worktree'
+  const tracked=git('ls-files','--cached','-z','--','.')
+  const visible=git('ls-files','--others','--exclude-standard','-z','--','.')
+  const sources=new Set(rows.flatMap(r=>r.files.map(f=>f.path.toLowerCase())))
+  const risk=f=>f && (sources.has(f.toLowerCase())||/^(?:\.research-memory\/)|\.(?:dta|csv|tsv|xls[xmb]?|sav|sas7bdat|rds|parquet|feather|jsonl?|sqlite3?|db|zip|7z|pdf|docx?)$/i.test(f))
+  for(const [key,proc] of [['tracked',tracked],['unignored',visible]]){
+    if(proc.status!==0){warnings.push('Git 文件清单不完整，请人工复核');continue}
+    result[key]=new Set(proc.stdout.split('\0').filter(risk)).size
+    if(result[key])warnings.push(key==='tracked'?'存在已跟踪的资料候选，请核对历史和暂存区':'有资料候选未忽略，请在提交前检查')
+  }
+  const remotes=git('remote')
+  result.remotes=[]
+  if(remotes.status!==0)warnings.push('无法读取 Git 远端清单')
+  else for(const name of remotes.stdout.trim().split(/\r?\n/).filter(Boolean)){
+    if(!/^[\w][\w.-]*$/.test(name)){warnings.push('需要人工核对远端');continue}
+    const urls=git('remote','get-url','--push','--all',name)
+    if(urls.status!==0){warnings.push('无法检查推送地址');continue}
+    for(const url of urls.stdout.trim().split(/\r?\n/)){
+      const match=/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w-]+\/[\w.-]+?)(?:\.git)?$/i.exec(url)
+      const access=match?visibility(match[1]):'unknown'
+      result.remotes.push(access)
+      if(access!=='private')warnings.push(access==='public'?'发现公开 Git 仓库，勿提交研究资料':'Git 推送目标未确认为私有')
+    }
+  }
+  return result
+}
 function audit(db) {
   const cutoff=new Date(Date.now()-7*86400000).toISOString()
   const tasks=db.prepare('SELECT * FROM task WHERE started>=? OR closed IS NULL').all(cutoff)
@@ -92,8 +150,12 @@ function run(db,cmd,args) {
   const [a,b,c]=args
   const lock=fn=>transaction(db,fn)
   const size=(n,max=n)=>assert(args.length>=n && args.length<=max,'参数数量不符，请查看 --help')
-  const build=()=>lock(()=>render(current(db),tags(db)))
+  const build=()=>lock(()=>render(current(db),tags(db),state(db,'library')))
   switch(cmd) {
+    case 'safety':
+      size(0,1)
+      assert(args.length===0 || a==='--github','仅可指定 --github')
+      return safety(db,a==='--github')
     case 'setup':
       size(0)
       return setup()
@@ -199,13 +261,14 @@ function run(db,cmd,args) {
     case 'status':
       size(0)
       return {open:db.prepare('SELECT * FROM task WHERE closed IS NULL').all(),current:current(db).length,
+        ...(state(db,'library')?{library:'.research-memory/views/library/README.md'}:{}),
         tags:tags(db),frozen:db.prepare('SELECT name,created FROM frozen').all(),github:state(db,'github'),lastDaily:state(db,'lastDaily')}
     case 'tag':
       size(2)
       return lock(()=>{
         const row=detail(db,b)
         db.prepare('INSERT INTO tag VALUES(?,?)').run(safeName(a),row.id)
-        render(current(db),tags(db))
+        render(current(db),tags(db),state(db,'library'))
         return {name:a,version:row.id}
       })
     case 'freeze':
@@ -288,10 +351,17 @@ function main([cmd,...args]) {
   if(!cmd || ['help','--help','-h'].includes(cmd)) return console.log(help)
   if(cmd==='--version')return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version)
   if(cmd==='init') {
-    assert(args.length===0 || (args.length===1 && args[0]==='--assistants'),'用法为 init [--assistants]')
+    assert(new Set(args).size===args.length && args.every(k=>['--assistants','--library'].includes(k)),'用法为 init [--library] [--assistants]')
     assert(!fs.existsSync('.research-memory'),'已有 .research-memory，请检查 status，接入助手请用 setup')
     const result=init()
-    if(args.length) {
+    if(args.includes('--library')){
+      const db=open()
+      try {
+        setState(db,'library',true)
+        result.library=run(db,'build',[]).library
+      } finally {db.close()}
+    }
+    if(args.includes('--assistants')) {
       try { Object.assign(result,setup()) }
       catch(error) { throw Error('研究库已创建，修复后用 setup 重试。'+error.message) }
     }
@@ -301,7 +371,7 @@ function main([cmd,...args]) {
     assert.equal(args.length,2)
     return console.log(json(restore(...args)))
   }
-  const db=open()
+  const db=open(cmd==='safety')
   try { console.log(json(run(db,cmd,args))) }
   finally {db.close()}
 }

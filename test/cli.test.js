@@ -21,6 +21,72 @@ function sandbox(initArgs=[]){
   return {dir,run}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+test('知识库按已核关系连线，修订后撤下旧关系并提示下游复核',()=>{
+  const {dir,run}=sandbox(['--library','--assistants'])
+  const read=file=>fs.readFileSync(path.join(dir,'.research-memory/views/library',file,'README.md'),'utf8')
+  const save=(item,tags,depends=[],extra={})=>{
+    const {task}=run(['begin','Codex','研究'])
+    return run(['finish',task,'Codex','-','--offline'],{...record,item,tags,depends,...extra})
+  }
+  const paper=['论文精读']
+  save('甲文',paper,[],{localOnly:true})
+  save('乙文',paper)
+  save('关系',['文献脉络'],[1,2])
+  assert(!read('graph').includes('---|'))
+  const tags=['文献脉络','已核关系']
+  save('关系',tags,[1,2],{previous:3})
+  assert(read('graph').includes('p1 ---|"关系"| p2'))
+  save('猜想',['研究想法'],[4])
+  save('数据',['数据资源'])
+  save('验证',['研究项目'],[5,6])
+  assert.equal(save('验证',['研究项目'],[5,6],{previous:7}).result,'duplicate')
+  const before=read('data')
+  save('甲文',undefined,[],{previous:1,summary:'更新来源'})
+  assert(read('reading').includes('更新来源'))
+  assert(!read('graph').includes('---|'))
+  for(const section of ['projects','literature','ideas'])assert(read(section).includes('待复核'))
+  assert.equal(read('data'),before)
+  assert.equal(run(['detail',8]).localOnly,true)
+  assert(!JSON.stringify(run(['preview'])).includes('更新来源'))
+  assert.equal(run(['status']).current,6)
+  const file=path.join(dir,run(['status']).library)
+  fs.appendFileSync(file,'手工记录')
+  run(['build'],undefined,1)
+  assert(fs.readFileSync(file,'utf8').endsWith('手工记录'))
+})
+test('默认项目不建立知识库，拒绝重复选项',()=>{
+  const {dir,run}=sandbox()
+  run(['build'])
+  assert(!fs.existsSync(path.join(dir,'.research-memory/views/library')))
+  assert.match(run(['init','--library','--library'],undefined,1),/用法/)
+})
+test('离线安全检查区分已跟踪、未忽略和已忽略来源，不披露文件名或修改索引',()=>{
+  const {dir,run}=sandbox()
+  const git=(...args)=>{
+    const p=spawnSync('git',args,{cwd:dir,encoding:'utf8'})
+    assert.equal(p.status,0,p.stderr)
+    return p.stdout
+  }
+  git('init','-q')
+  const source=new URL('../examples/teaching.json',import.meta.url)
+  for(const name of ['original.json','ignored.json','new.json'])fs.copyFileSync(source,path.join(dir,name))
+  git('add','-f','original.json')
+  fs.writeFileSync(path.join(dir,'.gitignore'),'original.json\nignored.json\n!new.json\n.research-memory/\n')
+  git('remote','add','origin','https://github.com/volcengine/OpenViking.git')
+  const {task}=run(['begin','Codex','教学'])
+  run(['finish',task,'Codex','-'],{...record,files:['original.json'],localOnly:true})
+  const before=git('ls-files','--stage')
+  const info=run(['safety'])
+  assert.equal(info.tracked,1)
+  assert.equal(info.unignored,1)
+  assert.equal(info.localOnly,1)
+  assert.equal(info.network,false)
+  assert.equal(info.bound,false)
+  assert.deepEqual(info.remotes,['unchecked'])
+  assert.doesNotMatch(JSON.stringify(info),/original|ignored\.json|new\.json|OpenViking/)
+  assert.equal(before,git('ls-files','--stage'))
+  run(['safety','--other'],undefined,1)
+})
 test('两端接续保留本地限制，单独的脱敏汇总可以预览',()=>{
   const {run}=sandbox()
   const share={title:'教学核查',summary:'分组检查完成',rule:'按年份分组'}
@@ -415,5 +481,10 @@ test('示例以实际数据生成三种研究结果',()=>{
   assert.equal(output.classification.affected,1)
   assert.equal(output.judgments.gap,1)
   assert.equal(output.procurement.丙区,null)
+  assert.deepEqual(output.posted,{'甲区':null,'乙区':0,'丙区':null})
+  const report=fs.readFileSync(output.report,'utf8')
+  assert.equal((report.match(/<section /g)||[]).length,4)
+  assert.match(report,/contracts\.json 与 posted\.json/)
+  assert.doesNotMatch(report,/<script|https?:|<iframe|<img/i)
   assert.equal(output.alerts,0)
 })

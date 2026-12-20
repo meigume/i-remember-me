@@ -2,9 +2,11 @@ import fs from 'node:fs'
 import path from 'node:path'
 import assert from 'node:assert/strict'
 import {inside, local} from './files.js'
+import {templates} from './library.js'
 
 // 仅安装随发行包提供的运行文件，不遍历用户目录，也不替换已有文件。
 const runtime = [
+  'src/library.js',...templates,
   'LICENSE','package.json','bin/research-memory.js',
   'src/files.js','src/github.js','src/snapshot.js','src/store.js','src/views.js','src/setup.js',
   'src/projects.mjs','skills/research-memory/SKILL.md','adapters/project.md'

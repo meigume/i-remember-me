@@ -6,9 +6,31 @@
 
 **一个技能、一个本地文件夹、一个可选的 GitHub 私有仓库。**
 
+**读过的论文，终于可以连起来了。**
+
+今天精读的一篇论文，三个月后可能成为一个研究想法的起点。打开[科研知识库](#从读一篇论文到完成一个研究项目)，沿着引用从结果回到数据、假设和原文。
+
 今天用 Codex，明天用 DSH，一个月后换一个新的助手，依然可以沿用之前的研究规则和处理进度。记忆默认保存在本地，原始数据可以始终留在你的电脑里。
 
-[English](README_EN.md) · [MIT 开源许可证](LICENSE) · [直接开始](#两分钟体验) · [升级已有项目](docs/release.md#升级已有项目)
+**[下载源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/research-memory-0.2.0-source.zip) · [让 AI 帮我安装](#让-ai-帮我安装) · [手动安装](#核对下载文件)**
+
+[项目首页](https://github.com/meigume/i-remember-me) · [0.2.0 发行页](https://github.com/meigume/i-remember-me/releases/tag/v0.2.0) · [安装包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/research-memory-cli-0.2.0.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/SHA256SUMS-0.2.0.txt) · [升级](docs/release.md#升级已有项目) · [English](README_EN.md) · [MIT 开源许可证](LICENSE)
+
+**30 秒看懂交接**
+
+> 今天对 Codex 说「按签约年统计，重复合同只算一次。」
+>
+> 一个月后对 DSH 说「沿用上次的规则，改按公告年，原表留着。」
+
+甲区的 2021 年从 **1 变成缺失**。那份合同直到 2022 年才公告。乙区仍为 **0**，因为当年有记录，但没有一份符合条件。两张表、计算依据和差异都能回查。
+
+助手读取项目指令后，会在开工前查上次的规则，完成后调用本地工具保存进度。你可以只交代研究任务。自动维护依赖助手执行指令，后台没有常驻监听程序。用 [audit 核对是否写入](#3-确认助手确实记住了)。
+
+**一分钟实录** · 虚构教学数据，录自本地报告。示例程序用 Codex 和 DSH 标签运行交接命令，全程未调用模型。
+
+![从项目进度到统计口径、跨助手交接和影响检查](docs/demo/tour.gif)
+
+[放大看进度](docs/demo/progress.png) · [处理规则](docs/demo/rules.png) · [助手交接](docs/demo/handoff.png) · [影响检查](docs/demo/impact.png)
 
 ## 目录
 
@@ -20,7 +42,7 @@
 
 **第二篇　从安装到第一次交接**
 
-- 第四章　[两分钟体验](#两分钟体验)　运行教学示例
+- 第四章　[两分钟体验](#两分钟体验)　[让 AI 帮我安装](#让-ai-帮我安装) 或 [手动校验](#核对下载文件)
 - 第五章　[第一次让 AI 维护研究记录](#第一次让-ai-维护研究记录)　安装、建项与验收
 
 **第三篇　日常研究与协作**
@@ -39,6 +61,16 @@
 ## 第一篇　认识研究记忆
 
 ### 核心架构
+
+```mermaid
+flowchart TD
+    A["你交代研究任务"] --> B["助手读取 research-memory 技能"]
+    B <-->|"查规则 · 记进度"| C["本地项目文件夹"]
+    C -.->|"按需同步已审核的摘要"| D["GitHub 私有仓库"]
+```
+
+<details>
+<summary>展开查看工具、备份和同步的完整流程</summary>
 
 ```mermaid
 flowchart TD
@@ -63,6 +95,8 @@ flowchart TD
     style G fill:#fff3da,stroke:#ad6b04,color:#674200
 ```
 
+</details>
+
 | 组成 | 做什么 |
 |---|---|
 | 一个技能 · `research-memory` | 告诉助手开工前先查什么，结束时该记下哪些决定。 |
@@ -73,9 +107,46 @@ flowchart TD
 
 从其他目录继续研究时，可[登记项目名并配置全局查询](docs/assistants.md#从其他目录接续)。助手可按名称找到项目，在登记任务前检查工作目录和写入权限。
 
+#### 我需要装多少东西？
+
+| 你想做什么 | 准备什么 |
+|---|---|
+| 自己接着上次做 | Node.js 和本地工具。建项时一并安装技能和项目指令 |
+| 让两个助手接续 | 两个助手打开同一目录，都能读指令、运行命令 |
+| 跨设备查阅摘要 | 按需配置私有仓库。完整接续仍需本地项目和原文件，插件均可选 |
+
 #### 从读一篇论文到完成一个研究项目
 
-我们习惯从精读开始，把研究资料分成六个栏目。你可以沿用这个框架组织自己的笔记。工具不会自动创建整套知识库。
+**古法科研**　以精读为起点，持续积累可追溯、可修正的研究知识。
+
+[查看空白模板](templates/library/README.md) · [读两篇虚构材料](examples/library/README.md) · [查看维护约定](docs/cli.md#科研知识库)
+
+在同一项研究中，先读两篇材料，一篇发现检索用时缩短，一篇发现检索较快的小组做了更多试验。两条线索能提出问题，但还不能证明因果。沿着项目记录，能找到分组结果、原始台账、研究假设和两篇精读。
+
+![一分钟看懂从论文到项目的过程](docs/demo/library.gif)
+
+[知识库首页](docs/demo/library-home.png) · [论文精读](docs/demo/library-reading.png) · [研究想法](docs/demo/library-ideas.png) · [研究项目](docs/demo/library-projects.png)
+
+实录来自教学程序生成的 Markdown 页面，使用专门的阅读样式，编辑器显示可能不同。示例中的助手名是 CLI 标签。
+
+```mermaid
+flowchart TD
+    A[论文精读] --> B[文献脉络]
+    A --> C[论文知识图谱]
+    B -->|已核实的关系| C
+    B --> D[研究想法]
+    D --> E[研究项目]
+    F[数据资源] --> E
+    E --> G[论文写作]
+    G --> H[新的研究问题]
+    H --> A
+```
+**先看填好的知识库。** 解压源码后，打开含本 README 的文件夹，运行 `node examples/library/demo.js`。用 Markdown 阅读器打开输出的 `home`。应看到两篇精读、一条已核关系和一项研究项目。检索用时低于 15 分钟的小组月均试验 5 次，其余小组 2 次。沿项目引用回查原始依据。图谱节点能否点击取决于阅读器，图下也有普通链接。
+
+**再建自己的空库。** 按[第五章](#第一次让-ai-维护研究记录)创建项目，默认示范知识库模式。只要基础记忆时改用 `init --assistants`。跨设备查阅可另行开启私库摘要同步，整套知识库留在本机。
+
+> 给助手的第一句话可以是「读完这篇论文，记录它的核心发现、原文位置和不能推出的结论。再看看与已有研究有什么联系，证据不足就先留作问题。」
+
 
 | 栏目 | 下次打开时，能回答什么问题？ |
 |---|---|
@@ -117,23 +188,65 @@ flowchart TD
 
 **换了助手，保密要求也跟着走。** Codex 登记明细处理事项时填入 `"localOnly": true`，DSH 续做时即使忘记写这个字段，工具也会拒绝给同一事项添加共享摘要。另建汇总事项，检查预览后再同步。项目目录和模型能看到的内容仍须单独管理，详见[安全边界](SECURITY.md)。
 
+#### 提交前安全检查
+
+初始化后在研究目录运行这条命令。默认离线，不输出资料文件名。
+
+```powershell
+node .research-memory/tool/bin/research-memory.js safety
+```
+
+先看 `localOnly`（当前仅本地记录数）与 `shared`（含共享摘要的记录数）。在 Git 工作区中，`tracked` 表示已经跟踪的资料候选数，`unignored` 表示尚未跟踪且未忽略的数量。任一非零都先核对，已跟踪的文件仅添加忽略规则仍会保留在 Git 中。
+
+`unconfirmed` 或 `unavailable` 表示没有完成 Git 检查。仅在允许 GitHub CLI 联网查询仓库名称时使用 `safety --github`。遇到 `public` 或无法确认私有时，暂停推送。检查范围和盲区见[命令说明](docs/cli.md#提交前安全检查)。
+
 [↑ 返回目录](#目录)
 
 ## 第二篇　从安装到第一次交接
 
 ### 两分钟体验
 
-**0.1.0-rc.6 · 发布候选版**　需要 Node.js 24.14 或更高版本。没有第三方运行时依赖。默认离线，可单独使用。GitHub 同步为可选实验功能。
+**0.2.0 · 预览版**　需要 [Node.js](https://nodejs.org/en/download) 24.14 或更高版本。无需 GitHub 账号或第三方运行依赖。以下命令使用 Windows PowerShell。
 
-解压源码，打开项目根目录。下面三条命令不会调用模型、联网或访问个人研究资料。
+#### 让 AI 帮我安装
+
+用助手打开一个新的空文件夹，复制下面整段。已经下载的文件也可以先放进来。安装成功后直接跳到[第一项研究任务](#2-给助手一项研究任务)。
+
+```text
+请按 [0.2.0 发行页](https://github.com/meigume/i-remember-me/releases/tag/v0.2.0) 的说明在当前目录安装 i remember me。
+检查 Node.js 版本至少为 24.14。优先使用本地 research-memory-0.2.0-source.zip
+和 SHA256SUMS-0.2.0.txt，缺少时从该发行页下载。缺少 Node 或 SHA256 不符就停止。
+解压到新目录，在旁边新建 my-study，使用源码中的 bin/research-memory.js 执行 init --library --assistants。
+把 examples/teaching.json 复制到项目根目录，回报版本、项目位置和 status。
+只做本地教学安装，不覆盖文件、不改全局配置、不绑定远端。
+```
+
+#### 核对下载文件
+
+手动安装请从页首下载 ZIP 或 TGZ 其中一个，再下载同版校验清单。放在一个新文件夹中，在文件夹地址栏输入 `powershell` 并回车。逐行运行，检查版本，并将 Hash 与清单中**同名文件**的值逐位比较，忽略大小写。版本过低、文件缺失或校验不符就先停止。
+
+```powershell
+node --version
+Get-FileHash -Algorithm SHA256 -Path ./research-memory-*.zip,./research-memory-*.tgz | Format-List
+Get-Content -Encoding UTF8 ./SHA256SUMS-0.2.0.txt
+```
+
+选 TGZ 可直接跳至 [B](#b--使用本地安装包-tgz)。选 ZIP 请在同一窗口解压并进入源码目录。
+
+```powershell
+Expand-Archive -LiteralPath ./research-memory-0.2.0-source.zip -DestinationPath ./memory-source
+Set-Location ./memory-source
+```
+
+运行离线教学示例。
 
 ```sh
 node bin/research-memory.js --help
 node examples/demo.js
-node --test
+node bin/research-memory.js --version
 ```
 
-打开示例输出的 `directory`，查看 `.research-memory/views/README.md` 和 `.research-memory/views/rules.md`。每次运行都会新建一个独立的教学项目。
+在输出中找到 `report`，将路径粘贴到浏览器地址栏，或从 `directory` 打开 `tour.html`。点击四个页签查看进度、规则、交接和影响。每次运行新建一个教学目录，预期 `alerts: 0`。想复核源码可另运行 `node --test`。
 
 | 示例 | 实际操作 | 可以观察到什么 |
 |---|---|---|
@@ -145,11 +258,11 @@ node --test
 
 ### 第一次让 AI 维护研究记录
 
-下面使用 Windows PowerShell。先装好 Node.js 24.14 或以上版本，在新终端运行 `node --version` 检查。出现 SQLite 的 `ExperimentalWarning` 时，继续查看命令返回的 JSON 和退出码。下载后对照可信来源的 SHA256SUMS 核对包文件。以下 A、B **任选一种**，均不需要全局安装或 GitHub 账号。
+手动安装请先完成[下载校验](#核对下载文件)，然后 **A、B 任选一种**。看到 SQLite 的 ExperimentalWarning 时继续核对 JSON 和退出码。
 
 #### A · 使用源码 ZIP
 
-解压后在含有本 README 和 `bin` 的目录打开 PowerShell。若刚运行了上面的示例，留在原目录即可。
+沿用上一步含 README 和 bin 的源码目录，无需再次解压。
 
 ```powershell
 $tool = (Resolve-Path .).ProviderPath
@@ -161,7 +274,7 @@ Set-Location ..
 在存放安装包的文件夹打开 PowerShell。安装到当前目录下的新文件夹，保持压缩包原名。
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.6.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.2.0.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
@@ -173,7 +286,7 @@ $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderP
 node "$tool/bin/research-memory.js" --version
 New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
     Set-Location -LiteralPath $_.FullName
-    node "$tool/bin/research-memory.js" init --assistants
+    node "$tool/bin/research-memory.js" init --library --assistants
     if ($LASTEXITCODE -eq 0) {
         Copy-Item "$tool/examples/teaching.json" .
         node .research-memory/tool/bin/research-memory.js status
@@ -181,7 +294,7 @@ New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
 }
 ```
 
-应看到版本 `0.1.0-rc.6`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
+应看到 `0.2.0`、`instructions: created`、`current: 0` 和空的 `open`。打开 `.research-memory/views/library/README.md` 可以看到六个空栏目。每次保存后从这里核对更新，`status` 的 `library` 也会显示入口。已有指令冲突时先合并，重开终端后直接使用项目内工具。
 
 **减少重复确认。** 在项目根目录新建会话。已知输入、仅需新增本地数据文件时，助手可以用 [start-local 和 finish-local](docs/cli.md#本地另存数据) 完成预检、任务和文件登记、成果信号与结清。两次工具调用仍接受宿主审批，实际弹窗次数取决于运行环境。
 
@@ -227,7 +340,7 @@ node .research-memory/tool/bin/research-memory.js check
 
 #### 用到自己的研究中
 
-在真实研究目录中运行一次 `node "$tool/bin/research-memory.js" init --assistants`，跳过教学数据复制。已经用本工具初始化的库执行 `setup` 代替 `init --assistants`。已有项目指令不会被替换。输入数据和输出表需自行设置 Git 忽略规则。助手接入、手动记录及排错见[操作说明](docs/assistants.md)和[记录模板](templates/record.json)。
+首次接入真实研究目录时，保留设置了 `$tool` 的终端，进入目标目录，运行 `node "$tool/bin/research-memory.js" init --library --assistants`，跳过教学数据复制。已经初始化的项目按[升级步骤](docs/release.md#升级已有项目)备份并核对版本。输入数据和输出表需自行设置 Git 忽略规则。参见[操作说明](docs/assistants.md)和[记录模板](templates/record.json)。
 
 #### 第一次使用的验收清单
 
@@ -270,6 +383,12 @@ DSH 正在比较两个时期的数据，Codex 先完成了缺失值核查。**DS
 
 [查看任务与刷新命令](docs/cli.md#任务和检索) · [让两个助手接续同一项目](docs/assistants.md)
 
+#### 日常可以直接这样问
+
+- **重新开工**　上次做到哪一步了？列出还没核实的两个问题，并指明依据。
+- **修改口径**　如果把软件业也算进去，哪些表需要重算？先只列影响。
+- **准备交稿**　帮我对照投稿时和现在的样本范围，解释哪些地区发生了变化。
+
 #### 从上次停下的地方继续
 
 | 研究者想知道什么 | 助手怎样核对 |
@@ -309,7 +428,7 @@ DSH 正在比较两个时期的数据，Codex 先完成了缺失值核查。**DS
 
 | 技能 | 什么时候用 | 怎样接入 |
 |---|---|---|
-| [research-memory](skills/research-memory/SKILL.md) | 每次开工先看上次的决定，结束时记录规则、成果和依赖 | 在项目中运行 `init --assistants`，让助手加载[项目指令](docs/assistants.md)。 |
+| [research-memory](skills/research-memory/SKILL.md) | 每次开工先看上次的决定，结束时记录规则、成果和依赖 | 在项目中运行 `init --library --assistants`，让助手加载[项目指令](docs/assistants.md)。 |
 | `project-memory` | 项目刚建立或资料分散时，先把原始资料、决策记录和操作方法分开，再给接手的人写一张入口卡片 | 这是我们另用的技能，本发行包未附带。只使用前一个技能也能完成下方教程。 |
 
 #### 用 Mneme 找回线索
@@ -357,12 +476,13 @@ DSH 正在比较两个时期的数据，Codex 先完成了缺失值核查。**DS
 | 验证范围 | 可复核的结果 |
 |---|---|
 | 个人研究环境 | 上文的[双助手实录](#两个-ai-同时做研究)展示一次真实交接。两个助手仍须分别保存工作文件。 |
+| 本地候选 0.2.0 | Windows 验证 ZIP、离线 TGZ、知识库和教学接续。实录由 CLI 生成，未调用 DSH 模型。 |
 | 公开版本 0.1.0-rc.6 | 18 项自动化测试通过，Windows、macOS、Linux 均通过检查。下载包离线安装成功，源码与安装包的教学示例都返回零告警。 |
 | 在你自己的电脑上 | 运行[三组教学案例](examples/README.md)及上方验收清单。自动测试不验证你的模型、插件或审批设置。 |
 
 **后续方向**包括更多助手的接入示例、可视化成果依赖图和更易用的恢复检查。这些是计划，尚未承诺发布日期。改动如何经过脱敏、测试和人工批准，见[开源维护功能清单](#开源维护功能清单)。
 
-欢迎按[贡献指南](CONTRIBUTING.md)提交可复现的问题或脱敏案例。论文中引用时可写作「Research Memory contributors. *i remember me*（Research Memory CLI，0.1.0-rc.6）[计算机软件]」，附实际使用的版本链接。
+欢迎按[贡献指南](CONTRIBUTING.md)提交可复现的问题或脱敏案例。引用示例为「Research Memory contributors. *i remember me*（Research Memory CLI，0.2.0）[计算机软件]」，请附实际使用的版本链接。
 
 #### 使用边界
 
