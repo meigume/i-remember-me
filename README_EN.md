@@ -4,6 +4,22 @@
 
 A project-local CLI for research handoffs. It tracks revisions, checks files, follows declared dependencies, and preserves a submission together with its registered evidence. It works offline with Node.js 24.14+ and has no third-party runtime dependencies.
 
+## When Codex and DSH work on the same study
+
+DSH was comparing two periods when Codex finished checking missing observations. **Before saving, DSH noticed the update, read the findings from Codex and then submitted its analysis.** The researcher never had to relay the findings between chats.
+
+| Time since DSH started | What happened |
+|---|---|
+| Start | DSH read the existing rules and began its comparison while Codex investigated missing observations. |
+| About 8 minutes | Codex saved its findings. |
+| Before DSH submitted | DSH checked the task status, found its starting version was out of date and reviewed the new record. |
+| About 16 minutes | The researcher approved the sync. DSH saved its analysis and verified the progress, rules and detailed entry in a private GitHub repository. |
+| About 24 minutes | Codex saved a follow-up data update. All three results remained available separately. |
+
+This anonymized case comes from a real study using the personal edition. In the open-source CLI, `begin` captures the topic's current version. If another assistant updates that topic, `finish` stops the save. The assistant can use `refresh` to review changes and decide whether to repeat any calculations. This check protects research records. Assistants should still use separate working files.
+
+[Review the task and refresh commands](docs/cli.md#任务和检索) · [Set up a shared project](docs/assistants.md)
+
 ## Try it
 
 From the extracted source directory, run the following commands.
