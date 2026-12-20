@@ -1,14 +1,47 @@
 # Research Memory
 
-**换一个会话，仍然找得到上一次用的数据、口径和结果。**
+**换一个 AI，研究不用从头再来。**
 
-[English](README_EN.md) · [三组教学案例](examples/README.md) · [接入 AI 助手](docs/assistants.md) · [科研技能与插件](#科研技能与插件) · [开源维护功能清单](#开源维护功能清单) · [命令参考](docs/cli.md) · [数据安全](SECURITY.md)
+[自带技能、第三方插件与作者](#这套工作流由谁提供) · [DSH Less Thinking 联动](#让-dsh-少走弯路也能把研究做完)
 
-Research Memory 为每个研究项目保留一份本地记录。数据修订时，它列出需要复核的表格。论文投稿时，它把指定版本及其登记的上游文件保存下来。研究者和能使用命令行的 AI 助手可以共用同一个项目目录。
+[English](README_EN.md) · [两分钟体验](#两分钟体验) · [三组教学案例](examples/README.md) · [设计参考与致谢](#设计参考与致谢) · [核心架构](#核心架构) · [接入 AI 助手](docs/assistants.md) · [科研技能与插件](#科研技能与插件) · [开源维护功能清单](#开源维护功能清单) · [命令参考](docs/cli.md) · [数据安全](SECURITY.md)
 
-**0.1.0-rc.4 · 发布候选版** · [MIT 许可证](LICENSE) · [第一次使用](#第一次让-ai-维护研究记录) · [升级已有项目](docs/release.md#升级已有项目)
+昨天让 Codex 按签约年做统计，今天换 DSH 接着做。
+
+> 沿用昨天的规则，改按公告年再算一份，原表留着。
+
+Research Memory 把**上次怎么算、用了哪些文件、哪些表还在引用旧结果**记在项目里。助手加载项目规则后，可以从同一份记录接着工作。论文投稿时，还可以把指定版本和已登记的上游文件一起保存。
+
+**0.1.0-rc.5 · 发布候选版** · [MIT 许可证](LICENSE) · [第一次使用](#第一次让-ai-维护研究记录) · [升级已有项目](docs/release.md#升级已有项目)
 
 需要 Node.js 24.14 或更高版本。没有第三方运行时依赖。默认离线，可单独使用。GitHub 同步为可选实验功能。
+
+## 这套工作流由谁提供
+
+**Research Memory 记住上次怎么算，[DSH Less Thinking](https://github.com/meigume/dsh-lessthinking) 帮 DSH 判断这次需要查多深。** 前者随包安装，后者是我们维护的可选配套项目。只使用核心功能时，无需安装下列外部工具。
+
+| 来源 | 我们实际用到的技能与插件 |
+|---|---|
+| 本项目自带 | [research-memory](skills/research-memory/SKILL.md) 记录口径、版本、依据和依赖 |
+| DSH 宿主提供 | [office / office-xlsx · deepseek-ai](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-office/README.md) |
+| 第三方技能 | [stata · dylantmoore](https://github.com/dylantmoore/stata-skill/tree/main/plugins/stata/skills/stata) · [minimax-xlsx · MiniMax-AI](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) |
+| 第三方检索插件 | [Free Search · DDDMUC](https://github.com/DDDMUC/dsh-free-search) · [ModSearch · liustack](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) |
+| 第三方记忆、提醒与交付插件 | [Mneme · slow-stack](https://github.com/slow-stack/mneme) · [Todo Reminder · Meltllsy](https://github.com/Meltllsy/dsh-todo-reminder) · [QQ Bot · tencent-connect](https://github.com/tencent-connect/dsh-qqbot) |
+
+[安装方法与协作实例](#科研技能与插件) · [设计参考与致谢](#设计参考与致谢)　[OpenViking · volcengine](https://github.com/volcengine/OpenViking) 是分层读取的设计参考。外部技能和插件按各自上游说明安装，发行包不分发其代码。
+
+### 让 DSH 少走弯路，也能把研究做完
+
+在项目目录执行 `init --assistants` 后，新会话读到的[项目规则](adapters/project.md)已经区分下面两种任务。可对照 [DSH Less Thinking 的日常规则](https://github.com/meigume/dsh-lessthinking)（`prompts/RULES.md`），先试用规则，再决定是否需要[可选限次插件](https://github.com/meigume/dsh-lessthinking)（`plugin/README.md`）。
+
+| 发给 DSH | 应观察到的行为 |
+|---|---|
+| QQ 机器人偶尔不回消息，可能是什么原因？ | 先问发生时间和入口中最关键的一项。普通初查先用 1–3 次工具，缺少新证据就停，不登记研究任务。 |
+| 继续合同研究，沿用签约年去重规则，按公告年另存统计，保留原表并复核合计。 | 先定位项目和上游记录，核对字段与样本，另存、复算、结清并回读。已授权的同步检查回执，延后批次说明待核验。 |
+
+配套插件对识别出的普通初查从第 6 次起阻止工具调用。上述两条输入在[固定版本分类器](https://github.com/meigume/dsh-lessthinking)（`plugin/tool-limit.mjs` · `a2e2509`）中分别命中故障和放行研究任务。分类测试不衡量实际耗时。若研究任务被误限，报告未完成步骤，按上游说明恢复设置后接续。不要跳过审批或将未核验结果标为完成。
+
+**连续修改可以合并同步。** 已授权自动同步的项目可用 `--defer-sync` 暂存已审摘要，首条起算 30 分钟。按需执行 `sync-due` 检查到期批次。默认离线，不安装后台任务。主动同步或日检可能提前合并，详见[命令参考](docs/cli.md)。
 
 ## 协作实录｜Codex 和 DSH 并行研究，三项成果都保留了
 
@@ -35,6 +68,25 @@ DSH 正在比较两个时期的数据，Codex 先完成了缺失值核查。**DS
 | 为什么样本量变了？ | 用 `diff 新编号` 对比口径、文件和引用。若已记录同单位同范围的样本量，工具计算净变化并列出仍引用旧版的成果。具体进出原因须按主键核实。 |
 
 [查看读写登记示例](docs/cli.md#文件读写与版本比较)
+
+## 设计参考与致谢
+
+**补录一份合同，哪张表要重算？** 在[合同教学案例](examples/teaching.json)里，假设乙区补录一份入选合同，2021 年签约、2022 年公告。2021 年签约数从 0 变成 1，公告数仍是 0。修订签约表后，助手用 `impact` 查询旧版的引用关系，找到仍在使用旧数字的对照表。下一步就可以直接核对乙区这一行。
+
+| 参考项目 | 值得借鉴的思路 | 在这项研究里怎么用 |
+|---|---|---|
+| [OpenViking](https://github.com/volcengine/OpenViking) · [分层读取原文](https://docs.openviking.ai/en/concepts/context-model) | 先看摘要和概览，再按需读全文。 | `handoff` 先列出最多 4 项相关成果。选中签约表后，用 `detail` 查去重规则，再回到原始合同核对。 |
+| [Mneme](https://github.com/slow-stack/mneme) | 在新会话中找回过去的线索。 | 找到“乙区以前是 0”这条线索后，查当时的文件和版本，分清有合同但未入选、完全没有记录两种情况。 |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 与[下方插件](#dsh-常用插件) | 按任务选择工具，让研究者自己决定需要哪些能力。 | 检索原文、设置提醒或交付文件时再选插件。只做上述复核，用随包工具就够了。 |
+
+感谢这些项目的维护者。OpenViking 在这里是设计参考。Research Memory 自己用 SQLite 保存版本与引用，用 Markdown 展示记录。下方列出我们实际使用过的可选插件，核心工具无需安装它们，也无需单独部署数据库服务。
+
+**具体省了哪几步？** 在已知输入、只需另存新数据文件的离线任务中，原来分别执行的 5 个记忆操作可以合成 [2 次调用](docs/cli.md#本地另存数据)。
+
+1. 开始时，`start-local` 一次完成写入预检、接续任务和文件登记。
+2. 复算、另存并回读后，`finish-local` 一次登记成果信号并保存修订，列出受影响的结果。
+
+这里统计的是记忆工具的调用次数。数据计算、文件核验和宿主审批仍然保留。
 
 ## 开源维护功能清单
 
@@ -124,7 +176,7 @@ Set-Location ..
 在存放安装包的文件夹打开 PowerShell。安装到当前目录下的新文件夹，保持压缩包原名。
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.4.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.5.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
@@ -144,7 +196,9 @@ New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
 }
 ```
 
-应看到版本 `0.1.0-rc.4`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
+应看到版本 `0.1.0-rc.5`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
+
+**减少重复确认。** 在项目根目录新建会话。已知输入、仅需新增本地数据文件时，助手可以用 [start-local 和 finish-local](docs/cli.md#本地另存数据) 完成预检、任务和文件登记、成果信号与结清。两次工具调用仍接受宿主审批，实际弹窗次数取决于运行环境。
 
 ### 2. 给助手一项研究任务
 
@@ -206,13 +260,17 @@ node .research-memory/tool/bin/research-memory.js check
 
 ### DSH 常用插件
 
-安装前查看插件权限和宿主版本要求。下表命令适用于已有 `dsh` 命令行的桌面配置，使用网页版时将 `desktop` 换成 `web`。按需执行一行，重新打开对应配置，在新会话检查列出的工具是否可用。
+下表列出我们在 DSH 中用过的插件。先核对权限和宿主版本，按需安装。命令假定已有 `dsh` 命令行，网页版可将 `desktop` 换成 `web`。QQ Bot 使用单独的 `qqbot` 配置。重新打开对应配置，在新会话检查工具是否可用。
 
 | 插件与安装命令 | 怎么配合研究记录 |
 |---|---|
 | [Free Search](https://github.com/DDDMUC/dsh-free-search) · `dsh plugin --profile desktop add dsh-free-search` | 用 `advanced_search` 查公开资料。打开原文核实定义，把出处、日期和适用范围写入记录。只发送获准公开的检索词。 |
+| [ModSearch](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) · `dsh plugin --profile desktop add @liustack/modsearch` | 已有公开链接时，用 `read_page` 核对原文中的样本范围或指标定义，记录对应章节和网址。先核对页面读取服务会收到哪些信息。 |
 | [Mneme](https://github.com/slow-stack/mneme) · `dsh plugin --profile desktop add @modusensus/dsh-mneme` | 用 `memory_search` 找过去的线索，再用项目的 `handoff`、`detail` 和源文件核实。冲突时列为待核实，保留原口径。使用前检查自动提取和外部模型设置。 |
 | [Todo Reminder](https://dshmarket.com/p/Meltllsy/dsh-todo-reminder/) · `dsh plugin --profile desktop add dsh-todo-reminder` | 把“复核零值和缺失”写进记录的 `next`。需要提醒时再用 `todo_add` 设提醒、`todo_list` 核对。复查结束后单独保存研究结论。 |
+| [腾讯 QQ Bot](https://github.com/tencent-connect/dsh-qqbot) · `dsh plugin --profile qqbot add @tencent-connect/dsh-qqbot` | 按上游说明连接机器人。先查交付版次，核对文件与收件人。仅在明确授权后用 `qqbot_send_file` 发送脱敏成品。 |
+
+两个检索插件可以按需选用。若同时安装，请检查当前搜索服务商。联网检索和发送文件都需要单独配置与授权，保存本地研究记录不会触发这些操作。
 
 **试一次制表交接。** 完成上面的两次统计后，给已启用表格技能的助手发送这段话。
 

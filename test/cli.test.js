@@ -21,6 +21,69 @@ function sandbox(initArgs=[]){
   return {dir,run}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+test('未绑定项目执行到期检查保持本地状态',()=>{
+  const {run}=sandbox()
+  const before=run(['preview'])
+  assert.deepEqual(run(['sync-due']),{queued:false,contacted:false})
+  assert.deepEqual(run(['preview']),before)
+  run(['sync-due','--auto'],undefined,1)
+})
+test('本地合并登记保留交接，冲突回滚，成果信号与修订一起提交',()=>{
+  const {dir,run}=sandbox(['--assistants'])
+  const raw=fs.readFileSync(new URL('../examples/teaching.json',import.meta.url))
+  fs.writeFileSync(path.join(dir,'教学.json'),raw,{flag:'wx'})
+  const first=run(['begin','Codex','合同']).task
+  const old=run(['finish',first,'Codex','-','--offline'],{...record,files:['教学.json']})
+  const plan={read:['教学.json'],write:['地区.json']}
+  const start=run(['start-local','DSH','合同','-'],plan)
+  assert.equal(start.recent[0].id,old.version)
+  assert.equal(start.reservation.checked,2)
+  assert.match(run(['start-local','Codex','合同','-'],plan,1),/冲突/)
+  assert.equal(run(['status']).open.length,1)
+  const save=['finish-local',start.task,'DSH','-']
+  const entry={...record,previous:old.version,summary:'提取教学地区名单',files:['教学.json','地区.json']}
+  run(save,entry,1)
+  assert.equal(run(['audit']).find(a=>a.agent==='DSH').signals,0)
+  fs.writeFileSync(path.join(dir,'地区.json'),JSON.stringify(JSON.parse(raw).areas),{flag:'wx'})
+  run(save,{...entry,previous:0},1)
+  run(save,{...entry,share:{title:'禁止'}},1)
+  run(save,{...entry,files:['地区.json','另表.csv']},1)
+  run(['finish',start.task,'DSH','-'],entry,1)
+  run([...save,'--defer-sync'],entry,1)
+  run(['finish-local',start.task,'Codex','-'],entry,1)
+  assert.equal(run(['audit']).find(a=>a.agent==='DSH').signals,0)
+  const ok=run(save,entry)
+  assert.equal(ok.diff.before.id,old.version)
+  assert.equal(ok.signal,start.task)
+  assert.equal(ok.offline,true)
+  assert.equal(ok.github,undefined)
+  run(save,entry,1)
+  assert.equal(run(['audit']).find(a=>a.agent==='DSH').signals,1)
+  assert.equal(run(['status']).open.length,0)
+  assert.equal(run(['check']).alerts,0)
+  const next=run(['start-local','Codex','合同','-'],{read:['地区.json'],write:['结果.csv']})
+  run(['finish',next.task,'Codex','unchanged','--offline'])
+  const db=new DatabaseSync(path.join(dir,'.research-memory/records.sqlite'),{readOnly:true})
+  try {
+    assert.equal(db.prepare('SELECT count(*) n FROM reservation').get().n,0)
+    assert.equal(db.prepare("SELECT count(*) n FROM state WHERE name LIKE 'local-plan:%'").get().n,0)
+  } finally {db.close()}
+})
+test('本地新建拒绝已有文件、越界、隐藏路径、程序及凭据名称',()=>{
+  const {dir,run}=sandbox()
+  const raw=fs.readFileSync(new URL('../examples/teaching.json',import.meta.url))
+  fs.writeFileSync(path.join(dir,'教学.json'),raw,{flag:'wx'})
+  for(const file of ['教学.json','../外部.csv','.research-memory/a.csv','sub/.env/a.csv','工具.ps1','credentials.json','C:/外部.csv','同名.csv','package.json','db-token.json','qq-credentials/a.json']){
+    const write=file==='同名.csv'?[file,'同名.CSV']:[file]
+    run(['start-local','DSH','合同','-'],{read:[],write},1)
+  }
+  assert.deepEqual(fs.readFileSync(path.join(dir,'教学.json')),raw)
+  const start=run(['start-local','DSH','合同','-'],{read:['教学.json'],write:['另存.json']})
+  fs.linkSync(path.join(dir,'教学.json'),path.join(dir,'另存.json'))
+  assert.match(run(['finish-local',start.task,'DSH','-'],{...record,files:['另存.json']},1),/独立普通文件/)
+  run(['finish',start.task,'DSH','unchanged','--offline'])
+  assert.deepEqual(run(['status']).open,[])
+})
 test('接续与差异核对只使用已登记的证据，追踪被替代的中间表',()=>{
   const {dir,run}=sandbox()
   const data=fs.readFileSync(new URL('../examples/teaching.json',import.meta.url))
@@ -121,6 +184,10 @@ test('新项目自带可执行工具和 MIT，重复接入不改变研究记录'
   const {dir,run}=sandbox(['--assistants'])
   const tool=path.join(dir,'.research-memory/tool')
   assert.deepEqual(fs.readFileSync(path.join(dir,'AGENTS.md')),fs.readFileSync(path.join(tool,'adapters/project.md')))
+  const instructions=fs.readFileSync(path.join(dir,'AGENTS.md'),'utf8')
+  assert.match(instructions,/普通故障/)
+  assert.match(instructions,/研究接续/)
+  assert.match(instructions,/DSH Less Thinking/)
   assert.deepEqual(fs.readFileSync(path.join(tool,'LICENSE')),fs.readFileSync(new URL('../LICENSE',import.meta.url)))
   assert.equal(JSON.parse(fs.readFileSync(path.join(tool,'package.json'))).license,'MIT')
   const fromProject=(...args)=>{

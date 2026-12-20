@@ -49,6 +49,24 @@ export function preview(db) {
   const docs=pages(rows,problems(rows))
   return {docs,approval:hash(JSON.stringify(docs))}
 }
+// 只计算已授权且主动延后的批次。调用方负责选择调度方式。
+export function schedule(db) {
+  const config=state(db,'github')
+  assert(config?.auto,'请先核验自动同步授权')
+  const approval=preview(db).approval
+  const due=config.due??new Date(Date.now()+30*60000).toISOString()
+  setState(db,'github',{...config,due,reviewed:approval})
+  return due
+}
+export function flushDue(db) {
+  const config=state(db,'github')
+  if(!config?.due)return {queued:false,contacted:false}
+  assert(Number.isFinite(Date.parse(config.due)),'到期时间无效，请先手动复核')
+  assert(config.auto && !config.verificationFailed,'上次同步未核验，请先手动复核')
+  assert(config.reviewed===preview(db).approval,'待发内容已变化，请重新预览')
+  if(Date.now()<Date.parse(config.due))return {queued:true,due:config.due,contacted:false}
+  return sync(db,config.reviewed,false,config)
+}
 export function connect(db, repo,folder) {
   assert(!state(db,'github'),'已绑定仓库。更换前请先 disconnect')
   const {id,branch}=read(repo,[],folder)
@@ -70,8 +88,9 @@ export function plan(docs,before,previous,pending,folder) {
   }
   return {files,additions,deletions}
 }
-export function sync(db,approval,auto=false) {
+export function sync(db,approval,auto=false,expected=null) {
   const config=state(db,'github')
+  if(expected)assert.deepEqual(config,expected,'延后期间绑定已变化')
   assert(config,'请先绑定私有仓库')
   const {docs,approval:actual}=preview(db)
   assert(approval===actual || (approval==='auto' && config.auto),'预览已变化，请先执行 preview 并核对摘要')
@@ -98,6 +117,7 @@ function syncReviewed(db,config,docs,actual,auto) {
   const before=inspect()
   const batch=plan(docs,before.files,files,pending,config.folder)
   const count=batch.additions.length+batch.deletions.length
+  assert(batch.additions.every(a=>Buffer.byteLength(a.contents,'base64')<=1000000),'单个摘要页超过 1 MB，请复核')
   const claim=()=>{
     assert.deepEqual(state(db,'github'),config,'绑定已变化')
     assert.equal(preview(db).approval,actual,'本地内容已变化，需重新核对')
@@ -109,7 +129,7 @@ function syncReviewed(db,config,docs,actual,auto) {
       setState(db,key,{files,pending:batch.files})
     })
     const input={branch:{repositoryNameWithOwner:config.repo,branchName:config.branch},
-      expectedHeadOid:before.head,message:{headline:'Update reviewed research notes'},
+      expectedHeadOid:before.head,message:{headline:'Update reviewed research notes ('+count+' files)'},
       fileChanges:{additions:batch.additions,deletions:batch.deletions}}
     api('mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}',{input})
   }
@@ -118,7 +138,8 @@ function syncReviewed(db,config,docs,actual,auto) {
   transaction(db,()=>{
     claim()
     setState(db,key,{files:batch.files,pending:null})
-    setState(db,'github',{...config,auto:config.auto||auto,lastVerified:after.head,approval:actual,verificationFailed:false})
+    const {due,reviewed,...confirmed}=config
+    setState(db,'github',{...confirmed,auto:config.auto||auto,lastVerified:after.head,approval:actual,verificationFailed:false})
   })
   return {repo:config.repo,directory:destination(config.folder),verified:paths.length,changed:count,head:after.head,auto:config.auto||auto}
 }

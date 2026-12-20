@@ -1,8 +1,39 @@
 # Research Memory
 
-[中文首页与架构图](README.md#核心架构) · [MIT License](LICENSE) · [Research skills and plugins](#research-skills-and-plugins) · [Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md) · [Security](SECURITY.md)
+**Switch AI assistants. Pick up where you left off.**
 
-A project-local CLI for research handoffs. It tracks revisions, checks files, follows declared dependencies, and preserves a submission together with its registered evidence. It works offline with Node.js 24.14+ and has no third-party runtime dependencies.
+[Skills, plugins and authors](#who-built-the-workflow) · [DSH Less Thinking integration](#a-short-diagnostic-and-a-full-handoff)
+
+[中文首页与架构图](README.md#核心架构) · [Try it](#try-it) · [Design references and credits](#design-references-and-credits) · [Research skills and plugins](#research-skills-and-plugins) · [Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
+
+Yesterday Codex counted contracts by signing year. Today you can ask DSH, “Keep the same rules, count by posting year and keep the original table.”
+
+Research Memory records the rules, file references and links between results in one local project. Assistants that follow the project instructions can check which tables still cite an earlier result. You can also freeze a submission with its registered evidence. The CLI runs offline with Node.js 24.14+ and has no third-party runtime dependencies.
+
+## Who built the workflow
+
+**Research Memory keeps the research trail. [DSH Less Thinking](https://github.com/meigume/dsh-lessthinking) helps DSH decide how far to investigate.** The second project is an optional companion from the same maintainer.
+
+| Source | Skills and plugins used in the workflow |
+|---|---|
+| Included | [research-memory](skills/research-memory/SKILL.md) |
+| Included with supported DSH builds | [office / office-xlsx · deepseek-ai](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-office/README.md) |
+| Third-party skills | [stata · dylantmoore](https://github.com/dylantmoore/stata-skill/tree/main/plugins/stata/skills/stata) · [minimax-xlsx · MiniMax-AI](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) |
+| Third-party search | [Free Search · DDDMUC](https://github.com/DDDMUC/dsh-free-search) · [ModSearch · liustack](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) |
+| Third-party recall, reminders and delivery | [Mneme · slow-stack](https://github.com/slow-stack/mneme) · [Todo Reminder · Meltllsy](https://github.com/Meltllsy/dsh-todo-reminder) · [QQ Bot · tencent-connect](https://github.com/tencent-connect/dsh-qqbot) |
+
+See [installation and examples](#research-skills-and-plugins) and [design credits](#design-references-and-credits). [OpenViking · volcengine](https://github.com/volcengine/OpenViking) informs progressive reading. No external plugin code is bundled.
+
+### A short diagnostic and a full handoff
+
+The [project instructions](adapters/project.md) installed by `init --assistants` separate ordinary troubleshooting from research. Try the [companion rules](https://github.com/meigume/dsh-lessthinking) (`prompts/RULES.md`) before installing the [optional limiter](https://github.com/meigume/dsh-lessthinking) (`plugin/README.md`).
+
+* **Quick diagnostic** — “QQ 机器人偶尔不回消息，可能是什么原因？” Ask for the key missing detail. Start with one to three checks and stop if they reveal nothing new. Do not create a research record.
+* **Research handoff** — “继续合同研究，沿用签约年去重规则，按公告年另存统计，保留原表并复核合计。” Verify upstream definitions, preserve the first table, recompute totals, save and read back the record. Report any pending sync separately.
+
+The tested [classifier](https://github.com/meigume/dsh-lessthinking) (`plugin/tool-limit.mjs` · `a2e2509`) flagged the first Chinese prompt as a fault and exempted the second. The optional plugin blocks calls after five for qualifying short requests. This test does not measure latency or validate other languages. Report interruptions without bypassing approvals.
+
+**Batch related edits.** After opting into automatic sync, use `--defer-sync` to queue reviewed summaries for 30 minutes from the first edit. Run `sync-due` to check the queue. No scheduler is installed. Manual or daily sync can send the batch earlier.
 
 ## When Codex and DSH work on the same study
 
@@ -23,6 +54,25 @@ This anonymized case comes from a real study using the personal edition. In the 
 Use `handoff TOPIC` to read the latest work, evidence, review flags and open tasks. A writable task receives this briefing at `begin`. Before accessing files, assistants can [register planned reads and writes](docs/cli.md#文件读写与版本比较) with `reserve`. Multiple readers can share a file. Conflicting writes stop at registration. External programs can still edit files.
 
 Use `diff NEW_ID` to compare the rules, files and downstream dependencies with the previous record. When both records include a count with the same unit and scope, the report shows the net change. Compare individual keys to establish which observations entered or left.
+
+## Design references and credits
+
+**One more contract came in. Which table needs a second look?** Suppose you add a qualifying contract to [the teaching example](examples/teaching.json) for 乙区, signed in 2021 and posted in 2022. The 2021 signing count rises from 0 to 1. The posting count stays at 0. After revising only the signing table, run `impact` on its previous record to find the comparison workbook that still cites it.
+
+| Reference | Useful idea | How it applies to this study |
+|---|---|---|
+| [OpenViking](https://github.com/volcengine/OpenViking) · [Context model](https://docs.openviking.ai/en/concepts/context-model) | Start with a summary and open the source when needed. | `handoff` surfaces up to four relevant results. Pick the signing table, inspect its deduplication rule with `detail`, then check the original contracts. |
+| [Mneme](https://github.com/slow-stack/mneme) | Recover leads from earlier conversations. | If you recall that 乙区 had zero contracts, check the original file and edition. Records that failed selection and a complete absence of records have different meanings. |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) and [its plugins](#dsh-plugins) | Choose tools for the task at hand. | Add search, reminders or file delivery as needed. The bundled CLI handles the review above on its own. |
+
+Thanks to the maintainers of these projects. OpenViking is a design reference. Research Memory stores versions and links in SQLite and renders readable Markdown. The plugins we have used are optional. No separate database service is required.
+
+**What gets simpler?** For offline tasks with known inputs and new data outputs, [two calls](docs/cli.md#本地另存数据) cover five bookkeeping steps.
+
+1. `start-local` checks write access, opens the task with a briefing and registers the files.
+2. After you compute, save and verify the new data, `finish-local` records the output signal and saves the revision with its downstream impact.
+
+These counts cover bookkeeping calls. Computation, file verification and host approvals still apply.
 
 ## Maintainer workflow
 
@@ -66,7 +116,7 @@ The demo creates a separate folder. It computes three examples from hand-authore
 Choose one starting point in Windows PowerShell. From the extracted source root, run `$tool = (Resolve-Path .).ProviderPath` and `Set-Location ..`. Alternatively, start next to the verified local package and run these two commands.
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.4.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.5.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
@@ -96,6 +146,8 @@ For a real project, omit the teaching file. Run `setup` instead of `init --assis
 
 ## Research skills and plugins
 
+For a local task with known inputs and new data outputs, [start-local and finish-local](docs/cli.md#本地另存数据) combine five bookkeeping steps into two calls. Open the actual project folder first. Both commands retain host review. The number of approval prompts depends on the client and the requested work.
+
 We usually use Codex to write and check code and DSH to resume the work and review tables. Both follow the project instructions and use the [research-memory skill](skills/research-memory/SKILL.md) installed by `init --assistants`. The other tools below are optional and distributed separately.
 
 **First, test the handoff without extensions.** After the first task above, open the same `my-study` folder in a fresh DSH session. Confirm it reads `AGENTS.md` and ask the following.
@@ -122,13 +174,17 @@ For external skills, download and review the upstream source, record its revisio
 
 ### DSH plugins
 
-Review permissions and host compatibility first. With the `dsh` CLI installed, run only the command you need. Replace `desktop` with `web` for the web profile. Reopen that profile and check for the named tools in a new session.
+These are plugins we have used. Check permissions and host compatibility first. With the `dsh` CLI installed, run only the command you need. Replace `desktop` with `web` for the web profile. QQ Bot uses a separate `qqbot` profile. Reopen the chosen profile and check for the named tools in a new session.
 
 | Plugin and installation | How it fits the workflow |
 |---|---|
 | [Free Search](https://github.com/DDDMUC/dsh-free-search) · `dsh plugin --profile desktop add dsh-free-search` | Use `advanced_search` only with approved public queries. Verify the original source and record the URL, date and scope. |
+| [ModSearch](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) · `dsh plugin --profile desktop add @liustack/modsearch` | With a public URL, use `read_page` to check sample coverage or an indicator definition. Record the section and URL. Check what the reading service receives first. |
 | [Mneme](https://github.com/slow-stack/mneme) · `dsh plugin --profile desktop add @modusensus/dsh-mneme` | Review extraction and external model settings. Treat `memory_search` hits as leads. Check `handoff`, `detail` and the original files. Flag conflicts and preserve the existing rule. |
 | [Todo Reminder](https://dshmarket.com/p/Meltllsy/dsh-todo-reminder/) · `dsh plugin --profile desktop add dsh-todo-reminder` | Record “check zeros and blanks” in `next`. For a reminder, use `todo_add` and verify with `todo_list`. Save the actual findings after the review. |
+| [Tencent QQ Bot](https://github.com/tencent-connect/dsh-qqbot) · `dsh plugin --profile qqbot add @tencent-connect/dsh-qqbot` | Follow the upstream bot setup. Check the edition, file and recipient. Use `qqbot_send_file` for an anonymized deliverable only with explicit authorization. |
+
+Choose the search plugin you need. If you install both, check which search provider is active. Web searches and file delivery need separate configuration and permission. Saving a local record triggers neither action.
 
 **Try a third task** with a spreadsheet skill enabled.
 

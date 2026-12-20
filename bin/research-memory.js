@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {init, open, number, begin, finish, handoff, compare, reserve, release, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
-import {inside, safeName, problems, readInput, json, atomic} from '../src/files.js'
+import {inside, local, hash, safeName, problems, readInput, json, atomic} from '../src/files.js'
 import {render} from '../src/views.js'
 import {freeze, verify, backup, restore} from '../src/snapshot.js'
-import {connect, preview, sync} from '../src/github.js'
+import {connect, preview, sync, schedule, flushDue} from '../src/github.js'
 import {setup} from '../src/setup.js'
 import {projectCommand,preflight} from '../src/projects.mjs'
 
@@ -15,11 +15,12 @@ const help = [
   'init [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
   'Read-only detail, history and impact accept 1, v1 or ID-000001 for the same record.',
   'edition TOPIC ITEM NUMBER | begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE',
+  'start-local AGENT TOPIC - | finish-local TASK AGENT - (offline, new data files only)',
   'diff [OLD_ID] NEW_ID | handoff TOPIC [FOCUS] | reserve TASK AGENT PLAN.json|- | release TASK AGENT',
   'finish TASK AGENT INPUT.json|-|unchanged [--offline|--defer-sync]',
   'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
   'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
-  'preview | connect OWNER/REPO [FOLDER] | sync APPROVAL [--auto] | disconnect',
+  'preview | connect OWNER/REPO [FOLDER] | sync APPROVAL [--auto] | sync-due | disconnect',
   'Use init --assistants for a new study, setup for an existing database. Remote publication is disabled by default.'
 ].join('\n')
 function audit(db) {
@@ -62,6 +63,31 @@ function impact(db,id) {
   const upstream=selected.depends.map(v=>compact(detail(db,v)))
   return {selected:compact(selected),upstream,downstream,shared}
 }
+// 仅处理项目内的数据文件。命令本身不写研究成果，也不授予外部程序文件权限。
+function dataPath(file) {
+  assert(typeof file==='string' && !file.split('/').some(p=>p.startsWith('.') ||
+    /(?:^|[-_.])(?:node_modules|credentials?|secrets?|vault|passwords?|id_rsa|tokens?|api[-_]?key)(?:[-_.]|$)/i.test(p) ||
+    /^(?:package(?:-lock)?|settings|config|tsconfig|launch)\.json$/i.test(p))
+    && /\.(?:csv|tsv|xlsx|dta|sav|parquet|feather|rds|json)$/i.test(file),'仅限项目内普通数据文件')
+  return local(file)
+}
+function localSignal(db,id,agent,data,plan) {
+  const task=taskFor(db,id,agent)
+  assert(plan && data && Array.isArray(data.files),'需要本地任务及成果清单')
+  const files=unique(data.files)
+  assert(plan.write.every(f=>files.includes(f)) && files.every(f=>plan.write.includes(f)||plan.read.includes(f)),
+    '必须包含已登记的新成果，且不可增加未申报文件')
+  const registered=db.prepare('SELECT mode FROM reservation WHERE task=? AND resource=?')
+  for(const f of files) {
+    const stat=fs.lstatSync(dataPath(f))
+    assert(stat.isFile() && stat.nlink===1,'成果和依据必须是独立普通文件')
+    const row=registered.get(task.id,hash(f.normalize('NFC').toLowerCase()))
+    assert(row?.mode===(plan.write.includes(f)?'write':'read'),'文件登记已改变，请复核')
+  }
+  assert(!current(db).some(r=>r.topic===task.topic&&r.item===data.item&&r.share),'已共享的事项需单独核对授权')
+  if(!db.prepare('SELECT 1 FROM signal WHERE task=?').get(task.id))
+    db.prepare('INSERT INTO signal(agent,topic,at,task) VALUES(?,?,?,?)').run(agent,task.topic,now(),task.id)
+}
 function run(db,cmd,args) {
   const [a,b,c]=args
   const lock=fn=>transaction(db,fn)
@@ -71,6 +97,22 @@ function run(db,cmd,args) {
     case 'setup':
       size(0)
       return setup()
+    case 'start-local': {
+      size(3)
+      assert(c==='-','仅接受标准输入的文件清单')
+      const plan=readInput(c)
+      assert(plan && Array.isArray(plan.read) && Array.isArray(plan.write) && plan.write.length,'需要 read 和非空 write')
+      return lock(()=>{
+        for(const f of unique(plan.read))dataPath(f)
+        for(const f of unique(plan.write))
+          assert(!fs.lstatSync(dataPath(f),{throwIfNoEntry:false}),'目标已存在，请另选文件名')
+        const brief=begin(db,a,b)
+        const reservation=reserve(db,brief.task,a,plan)
+        assert.equal(reservation.checked,plan.read.length+plan.write.length,'登记文件重复')
+        setState(db,'local-plan:'+brief.task,plan)
+        return {...brief,reservation,offline:true}
+      })
+    }
     case 'begin':
       size(2,3)
       return lock(()=>begin(db,a,b,c))
@@ -98,16 +140,26 @@ function run(db,cmd,args) {
         db.prepare('UPDATE task SET baseline=? WHERE id=?').run(base,t.id)
         return {task:t.id,baseline:base,changed:records.filter(r=>r.id>t.baseline).map(compact)}
       })
+    case 'finish-local':
     case 'finish': {
       size(3,4)
-      const offline=args[3]==='--offline'
+      const combined=cmd==='finish-local'
+      if(combined)assert(args.length===3 && c==='-','仅接受标准输入的本地成果记录')
+      const offline=combined || args[3]==='--offline'
       const defer=args[3]==='--defer-sync'
       assert(args.length===3||offline||defer,'未知结清选项')
       const data=c==='unchanged'?undefined:readInput(c)
       if(offline && data)assert(data.share==null,'离线记录不得附带共享摘要')
       const receipt=lock(()=>{
+        const planKey='local-plan:'+number(a)
+        const planned=state(db,planKey)
+        if(planned && !combined)assert(offline && c==='unchanged','本地任务只能用 finish-local 保存，或离线无变化结清')
         if(defer)assert(data?.share && state(db,'github')?.auto,'仅已授权自动同步的项目可暂存审核后的共享摘要')
-        return finish(db,a,b,data)
+        if(combined)localSignal(db,a,b,data,planned)
+        const saved=finish(db,a,b,data)
+        if(defer)saved.due=schedule(db)
+        if(planned)db.prepare('DELETE FROM state WHERE name=?').run(planKey)
+        return combined?{...saved,signal:saved.task,offline:true}:saved
       })
       try {
         receipt.views=build()
@@ -214,6 +266,9 @@ function run(db,cmd,args) {
     case 'connect':
       size(1,2)
       return lock(()=>connect(db,a,b))
+    case 'sync-due':
+      size(0)
+      return flushDue(db)
     case 'sync':
       size(1,2)
       assert(!b||b==='--auto','仅支持 --auto')
@@ -226,7 +281,7 @@ function run(db,cmd,args) {
 }
 function main([cmd,...args]) {
   if(['register','locate','preflight'].includes(cmd))return console.log(json(projectCommand(cmd,args)))
-  if(cmd==='begin') {
+  if(cmd==='begin'||cmd==='start-local') {
     const result=preflight()
     if(!result.ready)throw Error(result.step+' · '+result.reason+' · '+result.next)
   }

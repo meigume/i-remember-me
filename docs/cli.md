@@ -8,6 +8,24 @@
 - `locate NAME` 只读精确匹配名称或别名，忽略大小写。found 表示唯一可读，missing 表示未登记，ambiguous 表示需要消除歧义，unavailable 表示已登记但无法验证。
 - `preflight [ROOT]` 检查实际工作目录。在项目根目录、记忆目录及现有视图目录独占创建并清除探针文件，打开数据库并回滚空写事务。失败退出码为 2。begin 在登记前也会执行检查。预检只反映当前进程的本地权限，无法保证后续文件覆盖、助手单次审批或网络权限。
 
+## 本地另存数据
+
+先确认项目根目录、工具来源及数据处理范围。计划中 `read` 为现有输入，`write` 为尚不存在的新文件，均为相对路径。支持 CSV、TSV、XLSX、DTA、SAV、Parquet、Feather、RDS 和 JSON。请先用只读查询核对主题和已有事项。以下示例用于已有教学数据且首次建立该事项的项目，分步执行。
+
+```powershell
+$OutputEncoding = [Text.UTF8Encoding]::new($false)
+$tool = '.research-memory/tool/bin/research-memory.js'
+@{read=@('teaching.json');write=@('areas.json')} | ConvertTo-Json -Compress | node $tool start-local DSH 教学 -
+```
+
+成功后核对 `task`、`recent`、`others`、`reservation.checked`。预检只创建并清除本次的探针，任务和文件登记同一事务提交。冲突时不留下新任务。助手按清单读入教学数据，将地区名单独占新建为 `areas.json`，回读确认。用实际任务号代入 `$task`。
+
+```powershell
+@{item='地区名单';previous=0;summary='已核对教学地区名单';rule='保留全部地区';files=@('teaching.json','areas.json')} | ConvertTo-Json -Compress | node $tool finish-local $task DSH -
+```
+
+结清时在一个事务内记录成果信号、修订及文件，释放登记后更新视图。若登记失败，不写入本次信号。视图生成失败时先查 `status`，已结清只修复视图。无成果时用 `finish 任务号 DSH unchanged --offline`。此流程不上传摘要，不提供覆盖、删除或执行脚本的接口。文件登记只协调参与的助手，无法阻止外部进程改写数据。其他任务使用下节流程。
+
 ## 任务和检索
 
 | 命令 | 用途 |
@@ -117,3 +135,8 @@ if ($LASTEXITCODE) { throw '请先解决冲突或权限问题' }
 - 1 表示校验、权限或运行失败。先看 status，尤其在请求中断时。
 - 2 表示 check 或 daily 发现待处理事项。
 - 3 表示 finish 已在本地结清，后续视图或远端核验失败。核实状态后重建视图、预览和重试同步，不重复提交同一任务。
+
+## 延后批次
+
+已明确开启私库自动同步时，finish 加 --defer-sync 会在本地事务内记录首条摘要的到期时间。可自行安排每隔数分钟从项目目录运行 sync-due。无队列或未到期时不联网。30 分钟后核对绑定和摘要指纹，内容变化、远端冲突或失败回执会阻止继续自动发送。核实后按 preview 和 sync 的正常流程处理。普通自动同步、手动同步和联网 daily 可以提前发送整个批次。取消绑定会清除该绑定的排队状态。不要用延后模式保存禁止上传的材料。
+
