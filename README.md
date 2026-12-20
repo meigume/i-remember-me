@@ -22,9 +22,7 @@
 
 [MIT 开源许可证](LICENSE) · [两个 AI 同时做研究](#两个-ai-同时做研究) · [隐私与数据安全](#隐私与数据安全)
 
-[自带技能、第三方插件与作者](#这套工作流由谁提供) · [DSH Less Thinking 联动](#让-dsh-少走弯路也能把研究做完)
-
-[English](README_EN.md) · [两分钟体验](#两分钟体验) · [三组教学案例](examples/README.md) · [设计参考与致谢](#设计参考与致谢) · [核心架构](#核心架构) · [接入 AI 助手](docs/assistants.md) · [科研技能与插件](#科研技能与插件) · [开源维护功能清单](#开源维护功能清单) · [命令参考](docs/cli.md) · [数据安全](SECURITY.md)
+[两分钟体验](#两分钟体验) · [已经实现的功能](#已经实现的功能) · [科研技能与插件](#科研技能与插件) · [先优化 DSH](#让-dsh-少走弯路也能把研究做完) · [核心架构](#核心架构) · [与 OpenViking 对比](#设计参考与致谢) · [验证与规划](#验证与长期维护) · [English](README_EN.md)
 
 上个月让 Codex 按签约年统计合同。一个月后，打开同一个项目，换 DSH 接着做。
 
@@ -50,23 +48,37 @@ Research Memory 把**上次怎么算、用了哪些文件、哪些表还在引�
 
 需要 Node.js 24.14 或更高版本。没有第三方运行时依赖。默认离线，可单独使用。GitHub 同步为可选实验功能。
 
-## 这套工作流由谁提供
+## 已经实现的功能
 
-**Research Memory 记住上次怎么算，[DSH Less Thinking](https://github.com/meigume/dsh-lessthinking) 帮 DSH 判断这次需要查多深。** 前者随包安装，后者是我们维护的可选配套项目。只使用核心功能时，无需安装下列外部工具。
+| 研究时遇到的问题 | 开源版能做什么 | 怎么核实 |
+|---|---|---|
+| 一个月前做到哪了？ | 按项目和主题查进度、规则与下一步 | `handoff`、`detail` |
+| 两个助手同时在做怎么办？ | 登记文件读写，保存时检查同一主题有无更新 | `reserve`、`refresh` |
+| 换口径后，哪些结果受影响？ | 比较版本、样本量与引用，列出需要复查的下游成果 | `diff`、`impact` |
+| 投稿时用的是哪一版？ | 查历史，冻结指定成果和已登记的上游证据 | `history`、`freeze` |
+| 文件变了或者误删了怎么办？ | 核查登记来源，备份和恢复研究记忆 | `check`、[备份与恢复](docs/cli.md) |
+| 什么可以同步？ | 继承仅本地限制，检查并预览另写的摘要 | `localOnly`、`preview` |
 
-| 来源 | 我们实际用到的技能与插件 |
-|---|---|
-| 本项目自带 | [research-memory](skills/research-memory/SKILL.md) 记录口径、版本、依据和依赖 |
-| DSH 宿主提供 | [office / office-xlsx · deepseek-ai](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-office/README.md) |
-| 第三方技能 | [stata · dylantmoore](https://github.com/dylantmoore/stata-skill/tree/main/plugins/stata/skills/stata) · [minimax-xlsx · MiniMax-AI](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) |
-| 第三方检索插件 | [Free Search · DDDMUC](https://github.com/DDDMUC/dsh-free-search) · [ModSearch · liustack](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) |
-| 第三方记忆、提醒与交付插件 | [Mneme · slow-stack](https://github.com/slow-stack/mneme) · [Todo Reminder · Meltllsy](https://github.com/Meltllsy/dsh-todo-reminder) · [QQ Bot · tencent-connect](https://github.com/tencent-connect/dsh-qqbot) |
+原始数据请另行备份。个人研究环境中的独立磁盘加密备份、插件巡检和定时任务需要单独配置，安装包不会自动开启它们。
 
-[安装方法与协作实例](#科研技能与插件) · [设计参考与致谢](#设计参考与致谢)　[OpenViking · volcengine](https://github.com/volcengine/OpenViking) 是分层读取的设计参考。外部技能和插件按各自上游说明安装，发行包不分发其代码。
+## 科研技能与插件
+
+**第一次使用只需随包的 `research-memory`。** 我们自己开发了两个技能，分别处理日常研究和项目整理。
+
+| 技能 | 什么时候用 | 怎样接入 |
+|---|---|---|
+| [research-memory](skills/research-memory/SKILL.md) | 每次开工先看上次的决定，结束时记录规则、成果和依赖 | 在项目中运行 `init --assistants`，让助手加载[项目指令](docs/assistants.md)。 |
+| `project-memory` | 项目刚建立或资料分散时，先把原始资料、决策记录和操作方法分开，再给接手的人写一张入口卡片 | 这是我们另用的技能，本发行包未附带。只使用前一个技能也能完成下方教程。 |
+
+### 用 Mneme 找回线索
+
+我们在 DSH 中主要搭配 [slow-stack 开发的 Mneme](https://github.com/slow-stack/mneme)。它能从先前会话中找回线索。例如，Mneme 提醒你「乙区上次是 0」，再用 `research-memory` 查当时的筛选规则和原始依据，确认是有合同但未入选，还是完全没有记录。只有核实后才写入正式记录。
+
+使用 DSH 的 web 配置时，按[上游安装说明](https://github.com/slow-stack/mneme#安装)核对版本，运行 `dsh plugin --profile web add @modusensus/dsh-mneme`，再启动 `dsh web`。其他配置请核对实际使用的配置名。Mneme 的记忆存储在本机，自动巩固和摘要可能调用已配置的模型。处理敏感资料前先看[上游隐私说明](https://github.com/slow-stack/mneme#隐私承诺)。
 
 ### 让 DSH 少走弯路，也能把研究做完
 
-在项目目录执行 `init --assistants` 后，新会话读到的[项目规则](adapters/project.md)已经区分下面两种任务。可对照 [DSH Less Thinking 的日常规则](https://github.com/meigume/dsh-lessthinking)（`prompts/RULES.md`），先试用规则，再决定是否需要[可选限次插件](https://github.com/meigume/dsh-lessthinking)（`plugin/README.md`）。
+**使用 DSH 时，建议先试我们的配套项目 [DSH Less Thinking](https://github.com/meigume/dsh-lessthinking)。** 先按其中的 `prompts/RULES.md` 试两类任务。日常排查少做无关搜索，正式研究保留完整核验。只有普通排查仍反复调用工具时，再考虑 `plugin/README.md` 中的可选限次插件。
 
 | 发给 DSH | 应观察到的行为 |
 |---|---|
@@ -109,15 +121,15 @@ DSH 正在比较两个时期的数据，Codex 先完成了缺失值核查。**DS
 
 ## 设计参考与致谢
 
-**补录一份合同，哪张表要重算？** 在[合同教学案例](examples/teaching.json)里，假设乙区补录一份入选合同，2021 年签约、2022 年公告。2021 年签约数从 0 变成 1，公告数仍是 0。修订签约表后，助手用 `impact` 查询旧版的引用关系，找到仍在使用旧数字的对照表。下一步就可以直接核对乙区这一行。
+我们借鉴了 [volcengine 的 OpenViking](https://github.com/volcengine/OpenViking) 的[分层读取思想](https://docs.openviking.ai/en/concepts/context-model)。先用简短信息判断相关性，再读概览，最后才打开原始材料。安装 i remember me 不需要部署 OpenViking。
 
-| 参考项目 | 值得借鉴的思路 | 在这项研究里怎么用 |
+| 从研究者的角度看 | OpenViking | i remember me |
 |---|---|---|
-| [OpenViking](https://github.com/volcengine/OpenViking) · [分层读取原文](https://docs.openviking.ai/en/concepts/context-model) | 先看摘要和概览，再按需读全文。 | `handoff` 先列出最多 4 项相关成果。选中签约表后，用 `detail` 查去重规则，再回到原始合同核对。 |
-| [Mneme](https://github.com/slow-stack/mneme) | 在新会话中找回过去的线索。 | 找到“乙区以前是 0”这条线索后，查当时的文件和版本，分清有合同但未入选、完全没有记录两种情况。 |
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 与[下方插件](#dsh-常用插件) | 按任务选择工具，让研究者自己决定需要哪些能力。 | 检索原文、设置提醒或交付文件时再选插件。只做上述复核，用随包工具就够了。 |
+| 要管理什么？ | 面向智能体的通用上下文，包括资料、记忆和技能 | 一个研究项目的进度、处理口径、证据和成果版本 |
+| 怎样找到依据？ | 沿目录从摘要、概览读到详细内容 | 先用 `handoff` 找到成果，再用 `detail` 查当时的规则和来源 |
+| 什么情况下适合用？ | 希望为智能体应用组织和检索多类上下文 | 希望在本地项目中接续研究，追踪规则变化影响了哪些结果 |
 
-感谢这些项目的维护者。OpenViking 在这里是设计参考。Research Memory 自己用 SQLite 保存版本与引用，用 Markdown 展示记录。下方列出我们实际使用过的可选插件，核心工具无需安装它们，也无需单独部署数据库服务。
+**我们的设计哲学是让研究者少重复解释，让每个决定都有原始依据可查。** 例如[合同案例](examples/teaching.json)里，假如乙区补录一份 2021 年签约、2022 年公告的入选合同，2021 年签约数从 0 变成 1，公告数仍是 0。用 `impact` 找出仍引用旧签约数的表，就知道先复核哪里。
 
 **具体省了哪几步？** 在已知输入、只需另存新数据文件的离线任务中，原来分别执行的 5 个记忆操作可以合成 [2 次调用](docs/cli.md#本地另存数据)。
 
@@ -295,48 +307,23 @@ node .research-memory/tool/bin/research-memory.js check
 
 在真实研究目录中运行一次 `node "$tool/bin/research-memory.js" init --assistants`，跳过教学数据复制。已经用本工具初始化的库执行 `setup` 代替 `init --assistants`。已有项目指令不会被替换。输入数据和输出表需自行设置 Git 忽略规则。助手接入、手动记录及排错见[操作说明](docs/assistants.md)和[记录模板](templates/record.json)。
 
-## 科研技能与插件
+### 第一次使用的验收清单
 
-**先跑通上面的两次任务，再按需要选择工具。** 我们通常用 Codex 写程序、核对数据，用 DSH 接续制表和复查。两端都按项目指令调用 [research-memory](skills/research-memory/SKILL.md)。`init --assistants` 已将它装入项目。下面列出实际用过的辅助工具，发行包不附带这些扩展。
+- [ ] 换一个会话，助手能说出上次的去重规则和来源。
+- [ ] 签约年与公告年结果分别保存，原表没有被覆盖。
+- [ ] 甲区、乙区、丙区逐项符合上表，`status` 没有未结任务，`check` 返回零告警。
+- [ ] 不绑定 GitHub 也能完成交接。需要同步时，先检查 `preview`，确认没有仅本地事项。
 
-### 写程序和交付表格
+### 常见问题
 
-| 技能 | 如何安装 | 交给助手的工作及应保留的依据 |
-|---|---|---|
-| [stata](https://github.com/dylantmoore/stata-skill/tree/main/plugins/stata/skills/stata) | 从上游取出 `plugins/stata/skills/stata` 整个目录。执行程序另需本机可用的 Stata。 | 让 Codex 编写或检查 `.do` 文件。实际运行后，记录去重键、筛选前后行数及日志。只审过代码时注明未运行。 |
-| [office](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-office/README.md) | 使用带 Office 技能的 DSH 桌面版。在技能列表确认 `office` 和 `office-xlsx`，已有时免装。 | 让 DSH 用 `office-xlsx` 把两种统计并排放进新表，注明空白的含义。登记输出文件和两份来源记录。 |
-| [minimax-xlsx](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) | 从上游取出 `skills/minimax-xlsx` 整个目录，按其说明准备所用脚本的依赖。 | 复查工作表、公式和单元格。重开成品，逐行比对上表，记录发现的差异和未验证的公式。 |
+**只有一个助手能用吗？** 可以。在同一项目新开两个会话就能做完教学案例。其他助手需要能加载项目指令并执行本地命令。
 
-**安装外部技能**时，从上游下载并审查源码，保留子目录，将表中指定的完整文件夹复制到项目的 `.agents/skills/` 下。例如最终应有 `.agents/skills/stata/SKILL.md`。重新打开项目，在新会话中请助手只读确认技能名与用途。参见 [Codex 技能目录](https://developers.openai.com/codex/skills/)和 [DSH 技能目录](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md)。记录上游版本或提交，便于重复安装。
+**换电脑只需要私有仓库吗？** 还要迁移本地项目和所需来源。先停止写入，备份并验证恢复。摘要无法还原完整研究库。
 
-### DSH 常用插件
+**会消耗模型额度吗？** 本地教学命令不调用模型。与助手对话、运行插件的费用由所用服务决定。
 
-下表列出我们在 DSH 中用过的插件。先核对权限和宿主版本，按需安装。命令假定已有 `dsh` 命令行，网页版可将 `desktop` 换成 `web`。QQ Bot 使用单独的 `qqbot` 配置。重新打开对应配置，在新会话检查工具是否可用。
+**规则记错了怎么办？** 找到原始证据，明确修订原事项，保留旧版，再检查引用它的成果。详见[命令参考](docs/cli.md)。
 
-| 插件与安装命令 | 怎么配合研究记录 |
-|---|---|
-| [Free Search](https://github.com/DDDMUC/dsh-free-search) · `dsh plugin --profile desktop add dsh-free-search` | 用 `advanced_search` 查公开资料。打开原文核实定义，把出处、日期和适用范围写入记录。只发送获准公开的检索词。 |
-| [ModSearch](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) · `dsh plugin --profile desktop add @liustack/modsearch` | 已有公开链接时，用 `read_page` 核对原文中的样本范围或指标定义，记录对应章节和网址。先核对页面读取服务会收到哪些信息。 |
-| [Mneme](https://github.com/slow-stack/mneme) · `dsh plugin --profile desktop add @modusensus/dsh-mneme` | 用 `memory_search` 找过去的线索，再用项目的 `handoff`、`detail` 和源文件核实。冲突时列为待核实，保留原口径。使用前检查自动提取和外部模型设置。 |
-| [Todo Reminder](https://dshmarket.com/p/Meltllsy/dsh-todo-reminder/) · `dsh plugin --profile desktop add dsh-todo-reminder` | 把“复核零值和缺失”写进记录的 `next`。需要提醒时再用 `todo_add` 设提醒、`todo_list` 核对。复查结束后单独保存研究结论。 |
-| [腾讯 QQ Bot](https://github.com/tencent-connect/dsh-qqbot) · `dsh plugin --profile qqbot add @tencent-connect/dsh-qqbot` | 按上游说明连接机器人。先查交付版次，核对文件与收件人。仅在明确授权后用 `qqbot_send_file` 发送脱敏成品。 |
-
-两个检索插件可以按需选用。若同时安装，请检查当前搜索服务商。联网检索和发送文件都需要单独配置与授权，保存本地研究记录不会触发这些操作。
-
-**试一次制表交接。** 完成上面的两次统计后，给已启用表格技能的助手发送这段话。
-
-> 请根据两份已保存的统计另建 comparison.xlsx，保留原表。每区一行，列出签约年和公告年的数量，0 写数值，缺失留空并说明原因。重开文件逐格核对，报告两份上游依据。
-
-助手应在 `begin` 后用 `reserve` 登记输入和新文件，保存时用 `depends` 引用核实过的两条记录，并在 `files` 登记成品。插件不会代办 `finish`，也不会自动把自己的记忆或待办写进研究库。
-
-```powershell
-node .research-memory/tool/bin/research-memory.js detail 3
-node .research-memory/tool/bin/research-memory.js impact 1
-node .research-memory/tool/bin/research-memory.js impact 2
-node .research-memory/tool/bin/research-memory.js check
-```
-
-第 3 条记录应列出工作簿。两次 `impact` 的 `downstream` 都应包含第 3 条记录，`alerts` 应为 0。编号只适用于按顺序操作的全新教学库。
 
 ## 研究版本如何维护
 
@@ -366,6 +353,18 @@ node .research-memory/tool/bin/research-memory.js check
 - 共用同一台机器上的一个目录。多人跨设备实时编辑没有经过验证。请勿把运行中的 SQLite 库放入多人同步目录。
 - 本地数据库和冻结文件没有加密。打包源码和发布研究成果前请阅读[隐私说明](SECURITY.md)。
 - 已在 Windows 进行本地测试。其他系统与真实助手验收状态见[发布说明](docs/release.md)。反馈问题前请阅读[贡献指南](CONTRIBUTING.md)。
+
+## 验证与长期维护
+
+| 验证范围 | 可复核的结果 |
+|---|---|
+| 个人研究环境 | 上文的[双助手实录](#两个-ai-同时做研究)展示一次真实交接。两个助手仍须分别保存工作文件。 |
+| 公开版本 0.1.0-rc.6 | 18 项自动化测试通过，Windows、macOS、Linux 均通过检查。下载包离线安装成功，源码与安装包的教学示例都返回零告警。 |
+| 在你自己的电脑上 | 运行[三组教学案例](examples/README.md)及上方验收清单。自动测试不验证你的模型、插件或审批设置。 |
+
+**后续方向**包括更多助手的接入示例、可视化成果依赖图和更易用的恢复检查。这些是计划，尚未承诺发布日期。改动如何经过脱敏、测试和人工批准，见[开源维护功能清单](#开源维护功能清单)。
+
+欢迎按[贡献指南](CONTRIBUTING.md)提交可复现的问题或脱敏案例。论文中引用时可写作「Research Memory contributors. *i remember me*（Research Memory CLI，0.1.0-rc.6）[计算机软件]」，附实际使用的版本链接。
 
 ## 许可证
 

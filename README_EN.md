@@ -22,31 +22,38 @@ The CLI works without a remote repository. Its sync feature does not upload your
 
 **Privacy settings travel with the record.** Set `"localOnly": true` when recording work on sensitive data. Later revisions inherit this restriction across assistants. Create a separate reviewed aggregate for sharing. See [security limits](SECURITY.md).
 
-[Skills, plugins and authors](#who-built-the-workflow) · [DSH Less Thinking integration](#a-short-diagnostic-and-a-full-handoff)
-
-[中文首页与架构图](README.md#核心架构) · [Try it](#try-it) · [Design references and credits](#design-references-and-credits) · [Research skills and plugins](#research-skills-and-plugins) · [Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
+[中文首页](README.md) · [Try it](#try-it) · [Features](#available-features) · [Skills and Mneme](#research-skills-and-plugins) · [DSH Less Thinking](#a-short-diagnostic-and-a-full-handoff) · [OpenViking comparison](#design-references-and-credits) · [Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md)
 
 Last month Codex counted contracts by signing year. A month later, open the same project and ask DSH, “Keep the same rules, count by posting year and keep the original table.”
 
 Research Memory records the rules, file references and links between results in one local project. Assistants that follow the project instructions can check which tables still cite an earlier result. You can also freeze a submission with its registered evidence. The CLI runs offline with Node.js 24.14+ and has no third-party runtime dependencies.
 
-## Who built the workflow
+## Available features
 
-**Research Memory keeps the research trail. [DSH Less Thinking](https://github.com/meigume/dsh-lessthinking) helps DSH decide how far to investigate.** The second project is an optional companion from the same maintainer.
-
-| Source | Skills and plugins used in the workflow |
+| Research question | How to check |
 |---|---|
-| Included | [research-memory](skills/research-memory/SKILL.md) |
-| Included with supported DSH builds | [office / office-xlsx · deepseek-ai](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-office/README.md) |
-| Third-party skills | [stata · dylantmoore](https://github.com/dylantmoore/stata-skill/tree/main/plugins/stata/skills/stata) · [minimax-xlsx · MiniMax-AI](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) |
-| Third-party search | [Free Search · DDDMUC](https://github.com/DDDMUC/dsh-free-search) · [ModSearch · liustack](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) |
-| Third-party recall, reminders and delivery | [Mneme · slow-stack](https://github.com/slow-stack/mneme) · [Todo Reminder · Meltllsy](https://github.com/Meltllsy/dsh-todo-reminder) · [QQ Bot · tencent-connect](https://github.com/tencent-connect/dsh-qqbot) |
+| Where did I stop? | Use `handoff` to find relevant results and `detail` to review the evidence. |
+| Who else is editing this? | Register file access with `reserve` and review changes with `refresh`. |
+| What needs recalculating? | Use `diff` to compare revisions and `impact` to trace dependent work. |
+| Which edition did I submit? | Use `history` and `freeze` to preserve a chosen result and its registered sources. |
+| What can I recover? | `backup` saves the database and frozen files. Back up other project files separately. |
+| What can I share? | Mark sensitive work `localOnly` and use `preview` to inspect separately written summaries. |
 
-See [installation and examples](#research-skills-and-plugins) and [design credits](#design-references-and-credits). [OpenViking · volcengine](https://github.com/volcengine/OpenViking) informs progressive reading. No external plugin code is bundled.
+Encrypted backups on another disk, plugin audits and scheduled tasks in our personal setup require separate configuration.
+
+## Research skills and plugins
+
+We developed two skills. **Only [research-memory](skills/research-memory/SKILL.md) ships with this release.** Run `init --assistants` and load the [project instructions](docs/assistants.md). This skill guides daily handoffs, revisions and evidence checks. Our separate `project-memory` skill organizes source material, decisions and procedures into a project structure with a short entry card. You can complete the tutorial without it.
+
+### Recall leads with Mneme
+
+Our main optional DSH plugin is [Mneme by slow-stack](https://github.com/slow-stack/mneme). If it recalls a zero for 乙区, check the saved rule and source in Research Memory before treating that recollection as evidence.
+
+For a DSH web profile, check [upstream compatibility](https://github.com/slow-stack/mneme#安装), run `dsh plugin --profile web add @modusensus/dsh-mneme`, then start `dsh web`. Use the appropriate profile for other setups. Storage is local, but consolidation and summaries may use a configured model. Review the [privacy notes](https://github.com/slow-stack/mneme#隐私承诺) first.
 
 ### A short diagnostic and a full handoff
 
-The [project instructions](adapters/project.md) installed by `init --assistants` separate ordinary troubleshooting from research. Try the [companion rules](https://github.com/meigume/dsh-lessthinking) (`prompts/RULES.md`) before installing the [optional limiter](https://github.com/meigume/dsh-lessthinking) (`plugin/README.md`).
+**If you use DSH, start with our companion project [DSH Less Thinking](https://github.com/meigume/dsh-lessthinking).** Try its daily rules in `prompts/RULES.md` first. Check that short troubleshooting stays focused and research still gets a full review. Consider the optional limiter in `plugin/README.md` only if ordinary checks keep repeating.
 
 * **Quick diagnostic** — “QQ 机器人偶尔不回消息，可能是什么原因？” Ask for the key missing detail. Start with one to three checks and stop if they reveal nothing new. Do not create a research record.
 * **Research handoff** — “继续合同研究，沿用签约年去重规则，按公告年另存统计，保留原表并复核合计。” Verify upstream definitions, preserve the first table, recompute totals, save and read back the record. Report any pending sync separately.
@@ -92,15 +99,15 @@ One way to organize a research collection is to keep six sections for close read
 
 ## Design references and credits
 
-**One more contract came in. Which table needs a second look?** Suppose you add a qualifying contract to [the teaching example](examples/teaching.json) for 乙区, signed in 2021 and posted in 2022. The 2021 signing count rises from 0 to 1. The posting count stays at 0. After revising only the signing table, run `impact` on its previous record to find the comparison workbook that still cites it.
+We borrowed the idea of [reading in layers](https://docs.openviking.ai/en/concepts/context-model) from [OpenViking by volcengine](https://github.com/volcengine/OpenViking). Start with a brief summary, review the overview and open the source when needed. No OpenViking installation is required.
 
-| Reference | Useful idea | How it applies to this study |
+| Question | OpenViking | i remember me |
 |---|---|---|
-| [OpenViking](https://github.com/volcengine/OpenViking) · [Context model](https://docs.openviking.ai/en/concepts/context-model) | Start with a summary and open the source when needed. | `handoff` surfaces up to four relevant results. Pick the signing table, inspect its deduplication rule with `detail`, then check the original contracts. |
-| [Mneme](https://github.com/slow-stack/mneme) | Recover leads from earlier conversations. | If you recall that 乙区 had zero contracts, check the original file and edition. Records that failed selection and a complete absence of records have different meanings. |
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) and [its plugins](#dsh-plugins) | Choose tools for the task at hand. | Add search, reminders or file delivery as needed. The bundled CLI handles the review above on its own. |
+| What does it organize? | General agent context, including resources, memories and skills | Research decisions, evidence, results and revisions |
+| How do I find evidence? | Navigate from directory abstracts and overviews to full content | Start with `handoff`, then use `detail` to find the rule and its source |
+| When is it useful? | Building applications that retrieve several types of context | Resuming a local study and checking which results a change affects |
 
-Thanks to the maintainers of these projects. OpenViking is a design reference. Research Memory stores versions and links in SQLite and renders readable Markdown. The plugins we have used are optional. No separate database service is required.
+**Our goal is to reduce repeated explanations and keep decisions traceable.** If a newly recorded contract was signed in 2021 but posted in 2022, the 2021 signed count may change while the posted count stays the same. Use `impact` to identify tables that still cite the previous count.
 
 **What gets simpler?** For offline tasks with known inputs and new data outputs, [two calls](docs/cli.md#本地另存数据) cover five bookkeeping steps.
 
@@ -179,11 +186,9 @@ node .research-memory/tool/bin/research-memory.js check
 
 For a real project, omit the teaching file. Run `setup` instead of `init --assistants` if you already initialized a database with this CLI. If you see `merge-required`, review and merge the [instructions](adapters/project.md) into your existing project rules before reopening the project.
 
-## Research skills and plugins
+### Verify a handoff
 
 For a local task with known inputs and new data outputs, [start-local and finish-local](docs/cli.md#本地另存数据) combine five bookkeeping steps into two calls. Open the actual project folder first. Both commands retain host review. The number of approval prompts depends on the client and the requested work.
-
-We usually use Codex to write and check code and DSH to resume the work and review tables. Both follow the project instructions and use the [research-memory skill](skills/research-memory/SKILL.md) installed by `init --assistants`. The other tools below are optional and distributed separately.
 
 **First, test the handoff without extensions.** After the first task above, open the same `my-study` folder in a fresh DSH session. Confirm it reads `AGENTS.md` and ask the following.
 
@@ -197,44 +202,17 @@ We usually use Codex to write and check code and DSH to resume the work and revi
 
 Run `detail 2`, `audit`, `status` and `check` with the same CLI prefix as above. Expect separate definitions, an unchanged first table, no open tasks and zero alerts. The seven-day audit groups completions by assistant. When you run both steps today, look for one completion per assistant or two for a single assistant.
 
-### Skills for analysis and reporting
+### Quick checks and common questions
 
-| Skill | Installation | What to check and record |
-|---|---|---|
-| [stata](https://github.com/dylantmoore/stata-skill/tree/main/plugins/stata/skills/stata) | Copy the entire upstream `plugins/stata/skills/stata` folder. Execution requires a separate Stata installation. | Ask Codex to write or review a do-file. Record keys, before and after counts and the log when run. Label code-only reviews explicitly. |
-| [office](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-office/README.md) | Use a DSH Desktop build with Office support. Check for `office` and `office-xlsx` in the skill list. | Use `office-xlsx` to make a comparison workbook. Explain blanks, register the output and link both source records. |
-| [minimax-xlsx](https://github.com/MiniMax-AI/skills/tree/main/skills/minimax-xlsx) | Copy the full `skills/minimax-xlsx` folder and follow its instructions for any script dependencies. | Reopen the workbook and compare cells against the expected counts above. Note discrepancies and any unverified formulas. |
+- [ ] A fresh session can explain the source and deduplication rule.
+- [ ] The original and revised tables are separate and match the expected results.
+- [ ] No tasks remain open, and `check` reports zero alerts.
+- [ ] Handoff works without GitHub. If you opt into sync, inspect `preview` for unintended disclosures.
 
-For external skills, download and review the upstream source, record its revision and copy the specified folder into the project's `.agents/skills/` directory. Keep supporting files alongside the skill, e.g. `.agents/skills/stata/SKILL.md`. Reopen the project and ask the assistant to identify the skill and describe its purpose without editing files. See [Codex discovery](https://developers.openai.com/codex/skills/) and [DSH discovery](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/skills.md).
+**Only one assistant?** Use two sessions in the same project. **Moving computers?** Transfer the local project and its sources after stopping writes and testing a backup. A private summary alone cannot restore the database.
 
-### DSH plugins
+**Model costs?** The local demo uses no model. Assistants and plugins may charge separately. **Wrong rule?** Check the evidence, revise the item and review dependent results.
 
-These are plugins we have used. Check permissions and host compatibility first. With the `dsh` CLI installed, run only the command you need. Replace `desktop` with `web` for the web profile. QQ Bot uses a separate `qqbot` profile. Reopen the chosen profile and check for the named tools in a new session.
-
-| Plugin and installation | How it fits the workflow |
-|---|---|
-| [Free Search](https://github.com/DDDMUC/dsh-free-search) · `dsh plugin --profile desktop add dsh-free-search` | Use `advanced_search` only with approved public queries. Verify the original source and record the URL, date and scope. |
-| [ModSearch](https://github.com/liustack/modsearch/blob/main/docs/dsh.md) · `dsh plugin --profile desktop add @liustack/modsearch` | With a public URL, use `read_page` to check sample coverage or an indicator definition. Record the section and URL. Check what the reading service receives first. |
-| [Mneme](https://github.com/slow-stack/mneme) · `dsh plugin --profile desktop add @modusensus/dsh-mneme` | Review extraction and external model settings. Treat `memory_search` hits as leads. Check `handoff`, `detail` and the original files. Flag conflicts and preserve the existing rule. |
-| [Todo Reminder](https://dshmarket.com/p/Meltllsy/dsh-todo-reminder/) · `dsh plugin --profile desktop add dsh-todo-reminder` | Record “check zeros and blanks” in `next`. For a reminder, use `todo_add` and verify with `todo_list`. Save the actual findings after the review. |
-| [Tencent QQ Bot](https://github.com/tencent-connect/dsh-qqbot) · `dsh plugin --profile qqbot add @tencent-connect/dsh-qqbot` | Follow the upstream bot setup. Check the edition, file and recipient. Use `qqbot_send_file` for an anonymized deliverable only with explicit authorization. |
-
-Choose the search plugin you need. If you install both, check which search provider is active. Web searches and file delivery need separate configuration and permission. Saving a local record triggers neither action.
-
-**Try a third task** with a spreadsheet skill enabled.
-
-> Create comparison.xlsx from the two saved tables. Preserve both originals. Use one row per area and one count per definition. Keep numeric zeros, leave missing counts blank and explain why. Reopen and check each cell. Identify both source records.
-
-After `begin`, the assistant should `reserve` the inputs and output, link both verified records in `depends` and list the workbook in `files`. Plugins do not run `finish` or copy their notes into the project automatically.
-
-```powershell
-node .research-memory/tool/bin/research-memory.js detail 3
-node .research-memory/tool/bin/research-memory.js impact 1
-node .research-memory/tool/bin/research-memory.js impact 2
-node .research-memory/tool/bin/research-memory.js check
-```
-
-Record 3 should list the workbook. Both `downstream` lists should include record 3, with zero alerts from `check`. These IDs assume a fresh teaching project with exactly these three records.
 
 ## Versions and sharing
 
@@ -244,4 +222,10 @@ You can register a project locally with `register StudyA` and look it up from an
 
 The optional [assistant skill](skills/research-memory/SKILL.md) relies on actual CLI calls. Audit signals cover only instrumented writes. GitHub support is experimental, disabled by default and restricted to initialized private repositories. Review every shared field before enabling sync. This release candidate ships Chinese CLI messages and documentation. See [release notes](docs/release.md) for test coverage and limitations.
 
-[MIT](LICENSE)
+## Verification and future work
+
+Release 0.1.0-rc.6 passed 18 automated tests and CI on Windows, macOS and Linux. The downloaded package installed offline. Both demos ran without alerts. The personal workflow example above is one observed handoff. Test your own model, permissions and plugins separately.
+
+Possible next steps include more assistant setup examples, a dependency graph and simpler recovery checks. No release dates are promised. See the [maintainer workflow](#maintainer-workflow) and [contributing guide](CONTRIBUTING.md). When citing the software, include Research Memory contributors, *i remember me*, the version used and a link to its release.
+
+[MIT License](LICENSE)
