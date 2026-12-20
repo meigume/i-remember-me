@@ -7,7 +7,7 @@ import {inside, local} from './files.js'
 const runtime = [
   'LICENSE','package.json','bin/research-memory.js',
   'src/files.js','src/github.js','src/snapshot.js','src/store.js','src/views.js','src/setup.js',
-  'skills/research-memory/SKILL.md','adapters/project.md'
+  'src/projects.mjs','skills/research-memory/SKILL.md','adapters/project.md'
 ]
 function matches(target, data) {
   const stat = fs.lstatSync(target, {throwIfNoEntry:false})

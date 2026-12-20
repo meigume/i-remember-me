@@ -14,7 +14,7 @@ function copy(source,dest,sha) {
 export function freeze(db, name, ids) {
   safeName(name)
   const rows=closure(current(db),ids)
-  assert(ids.length && rows.every(r=>['current','delivery','parallel'].includes(r.stage)),'冻结需要当前可用的版本，不能包含试算或历史项')
+  assert(ids.length && rows.every(r=>!ids.includes(r.id) || ['current','delivery','parallel'].includes(r.stage)),'冻结的主成果须为现行、交付或平行口径')
   assert(!db.prepare('SELECT 1 FROM frozen WHERE name=?').get(name),'冻结名称已使用')
   const files=new Map()
   for (const r of rows) for(const f of r.files) {
@@ -31,7 +31,8 @@ export function freeze(db, name, ids) {
   atomic(inside(tmp+'/manifest.json'),body)
   fs.renameSync(inside(tmp),inside(base))
   db.prepare('INSERT INTO frozen VALUES(?,?,?)').run(name,hash(body),created)
-  return {name,ids,versions:rows.map(r=>r.id),files:files.size,digest:hash(body)}
+  return {name,ids,versions:rows.map(r=>r.id),files:files.size,digest:hash(body),
+    sources:rows.map(({id,item,topic,edition,stage})=>({id,item,topic,edition,stage}))}
 }
 function inspect(db,name) {
   safeName(name)

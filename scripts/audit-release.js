@@ -10,7 +10,7 @@ const shared=['CHANGELOG.md','CONTRIBUTING.md','LICENSE','package.json','README_
   'adapters/codex.md','adapters/dsh.md','bin/research-memory.js','docs/assistants.md','docs/cli.md','docs/release.md',
   'examples/demo.js','examples/README.md','examples/teaching.json','skills/research-memory/SKILL.md',
   'skills/research-memory/agents/openai.yaml','src/files.js','src/github.js','src/snapshot.js','src/store.js',
-  'src/views.js','src/setup.js','adapters/project.md','templates/record.json']
+  'src/views.js','src/setup.js','src/projects.mjs','adapters/project.md','templates/record.json']
 const isPack=process.argv[3]==='--package'
 const allowed=new Set(isPack?shared:[...shared,...sourceOnly])
 const found=new Set()

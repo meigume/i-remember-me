@@ -52,16 +52,24 @@ export const state = (db, key) => JSON.parse(db.prepare('SELECT value FROM state
 export const setState = (db, key, value) => db.prepare('INSERT OR REPLACE INTO state VALUES(?,?)').run(key, JSON.stringify(value))
 function unpack(r) {
   assert(r, '未找到记录')
-  const { digest, ...data } = r
+  const { digest, edition, ...data } = r
   assert.equal(hash(JSON.stringify(data)), digest, '记录校验失败')
   const { body, ...meta } = data
-  return { ...meta, ...JSON.parse(body) }
+  return { ...meta, ...JSON.parse(body), edition }
 }
-export const detail = (db, id) => unpack(db.prepare('SELECT * FROM record WHERE id=?').get(number(id)))
-export const current = db => db.prepare('SELECT * FROM record WHERE id IN (SELECT max(id) FROM record GROUP BY topic,item) ORDER BY id').all().map(unpack)
+// 同一主题和事项只有一条 previous 链。只读计算版次，保留旧库的摘要和引用。
+const numbered = `SELECT r.*, (SELECT count(*) FROM record p
+  WHERE p.topic=r.topic AND p.item=r.item AND p.id<=r.id) AS edition FROM record r`
+export const detail = (db, id) => unpack(db.prepare(numbered+' WHERE r.id=?').get(number(id)))
+export const current = db => db.prepare(numbered+' WHERE r.id IN (SELECT max(id) FROM record GROUP BY topic,item) ORDER BY r.id').all().map(unpack)
+export function edition(db,topic,item,n) {
+  const row=db.prepare('SELECT id FROM record WHERE topic=? AND item=? ORDER BY id LIMIT 1 OFFSET ?').get(topic,item,number(n)-1)
+  assert(row,'未找到指定主题、事项和版次')
+  return detail(db,row.id)
+}
 const baseline = (db, topic) => db.prepare('SELECT coalesce(max(id),0) AS id FROM record WHERE topic=?').get(topic).id
 export const tags = db => db.prepare('SELECT * FROM tag ORDER BY version').all()
-export const compact = r => ({ id:r.id, topic:r.topic, item:r.item, stage:r.stage, summary:r.summary, depends:r.depends })
+export const compact = r => ({ id:r.id, topic:r.topic, item:r.item, edition:r.edition, stage:r.stage, summary:r.summary, depends:r.depends })
 
 export function lookup(rows, query) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -138,7 +146,7 @@ export function finish(db, id, agent, input) {
     }
   }
   db.prepare('UPDATE task SET closed=?,result=? WHERE id=?').run(now(),result,t.id)
-  return { task:t.id, result, version }
+  return { task:t.id, result, version, ...(version ? {record:compact(detail(db,version))} : {}) }
 }
 export function verifyDB(db) {
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')

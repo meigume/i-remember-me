@@ -6,7 +6,7 @@
 
 Research Memory 为每个研究项目保留一份本地记录。数据修订时，它列出需要复核的表格。论文投稿时，它把指定版本及其登记的上游文件保存下来。研究者和能使用命令行的 AI 助手可以共用同一个项目目录。
 
-**0.1.0-rc.2 · 发布候选版** · [MIT 许可证](LICENSE) · [直接开始安装与 AI 体验](#第一次让-ai-维护研究记录)
+**0.1.0-rc.3 · 发布候选版** · [MIT 许可证](LICENSE) · [第一次使用](#第一次让-ai-维护研究记录) · [升级已有项目](docs/release.md#升级已有项目)
 
 需要 Node.js 24.14 或更高版本。没有第三方运行时依赖。默认离线，可单独使用。GitHub 同步为可选实验功能。
 
@@ -20,7 +20,9 @@ flowchart TD
     C --> S["Research Memory Skill"]
     D --> S
     O --> S
-    S --> T["项目命令行工具"]
+    S --> I["按项目名定位 · 可选本机索引"]
+    I --> T["项目命令行工具 · 写入前预检"]
+    S --> T
     U --> T
     T --> M[("本地共享研究记忆 · SQLite")]
     M --> P["项目进度与数据处理档案"]
@@ -34,6 +36,8 @@ flowchart TD
 ```
 
 本地库位于研究项目下的 `.research-memory/`。每个助手在这里登记任务、读取有效版本、保存变更。Markdown 便于阅读，SQLite 保留版本和任务记录。只有主动配置远端并确认共享内容后，才会向指定私有仓库提交摘要。
+
+从其他目录继续研究时，可[登记项目名并配置全局查询](docs/assistants.md#从其他目录接续)。助手可按名称找到项目，在登记任务前检查工作目录和写入权限。
 
 ## 两分钟体验
 
@@ -73,7 +77,7 @@ Set-Location ..
 在存放安装包的文件夹打开 PowerShell。安装到当前目录下的新文件夹，保持压缩包原名。
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.2.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.3.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
@@ -93,7 +97,7 @@ New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
 }
 ```
 
-应看到版本 `0.1.0-rc.2`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
+应看到版本 `0.1.0-rc.3`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
 
 ### 2. 给助手一项研究任务
 
@@ -134,12 +138,17 @@ node .research-memory/tool/bin/research-memory.js check
 |---|---|
 | 当前使用哪个口径 | `project 主题` / `detail 编号` |
 | 同一事项经历过哪些修订 | `history 编号` |
+| 找回教学案例中最初的分组口径 | `edition 企业分类 分组 1` |
 | 上游修订可能影响哪些成果 | `impact 编号` |
 | 给一条记录起可读名称 | `tag "论文初稿 1.0" 2` |
 | 连同已登记的上游文件一起保存 | `freeze "投稿版 1.0" 2` |
 | 取回该版本到新目录 | `export "投稿版 1.0" restored` |
 
-编号在本项目内递增。比如清洗规则 v1 和表格 v2 可以同时有效。表格用 `depends: [1]` 引用规则。修订规则时沿用原主题和事项名，填写 `previous: 1`。表格会显示待复核。只有确认新旧口径的差异、复算并登记新表后，才更新它的引用。
+日常用**成果名 · 第几版 · 用途**交流。教学案例中，“分组”和“表一”首次登记都为第1版。表一引用分组，不会使分组增加版次。修订分组后，分组成为第2版，原表一仍是第1版，工具提示待复核。复算并登记修订后，表一才成为第2版。
+
+版次按项目内的主题和事项分别计算。补充依据或更改说明也会形成修订，重复提交相同记录不会增加版次。内部编号依旧唯一且递增，`previous` 和 `depends` 使用记录的数字 `id`。保留旧编号可以复核当时实际引用的来源。
+
+启用[私有 GitHub 同步](docs/cli.md)后，进度页、规则页和每项详细档案会一起核对。档案只用已审核的分享文字展示上游，来源文件和本机索引留在本地。助手遇到并发更新会先读取变化。核对失败时，`check` 持续提示待处理。
 
 `tag` 是不可改绑的名称。需要保留当时文件内容时，使用 `freeze`。冻结只覆盖明确登记的文件，不能自动推断脚本依赖、数据库快照、外部服务或计算环境。
 

@@ -7,6 +7,23 @@
 - 遇到工具文件差异会停止。先核对来源和版本，保留本地修改。恢复备份时需要另行恢复普通工作文件，再从相应的软件发行包运行 `setup`。
 - 本地库和工具默认由项目内部的 Git 忽略规则保护，`AGENTS.md` 在项目根目录。其他电脑只拿到这个文件时仍需分别准备本地库和工具。
 
+## 从其他目录接续
+
+这项设置可选。先在已初始化的项目根目录登记名称和别名。第一次使用时，将经过核对的独立查询工具复制到用户目录。以下命令使用 PowerShell。
+
+```powershell
+node .research-memory/tool/bin/research-memory.js register StudyA 年度研究
+$locator = "$HOME/.research-memory-index/locator-rc3.mjs"
+[IO.File]::Copy((Resolve-Path .research-memory/tool/src/projects.mjs).Path, $locator, $false)
+node $locator locate StudyA
+```
+
+其他项目只需分别执行登记命令。索引位于个人主目录的 `.research-memory-index`，只登记名称、别名和本地绝对路径。不要上传或共享索引。移动项目后，按登记回执找到对应 JSON，核实并修正 root，再重新查询。
+
+将下面的规则加入各助手的全局指令，打开新会话验证。助手需要有读取索引、加载指令和执行 Node.js 的能力。
+
+> 接续时单独提取项目编号或名称，执行 `node "$HOME/.research-memory-index/locator-rc3.mjs" locate "项目名称"`。仅当返回 found 且符合用户目标时采用 matches[0].root，先读取该项目的 AGENTS.md 和技能。可写任务在目标根目录执行 `node "$HOME/.research-memory-index/locator-rc3.mjs" preflight "定位得到的绝对路径"`。失败时报告具体位置并申请最小必要权限，通过后按项目规则登记及结清。只读任务不预检、不登记。用户未授权的项目不得同步。
+
 ## 手动接入与手动记录
 
 如果助手无法加载 `AGENTS.md`，将[项目指令](../adapters/project.md)放入该助手的项目设置，重新打开会话。自行管理 CLI 的用户也可以仅使用 `init`，复制发行包内的 `skills/research-memory` 到项目的 `skills/` 下，再使用 [Codex 片段](../adapters/codex.md)或 [DSH 片段](../adapters/dsh.md)。此时需保证对应助手能在项目根目录运行 `research-memory`，或把片段中的命令换成已核对的绝对路径。
@@ -35,6 +52,25 @@ node $cli check
 4. 仅在另行授权远端写入后，检查 `status` 的 GitHub 回读提交。模型报错、沙箱阻止写入、未加载规则或未调用命令时，不能宣称已自动维护。
 
 `signal 助手 主题` 可以由已有的成果写入钩子调用。它只登记助手、主题、时间和关联任务号。没有独立信号时，工具无法发现从未登记的操作。多条同名任务重叠时，信号关联最近开启的一条，只供排查。工具不扫描聊天记录，不在后台启动模型。
+
+## DSH 未生成回执时
+
+在独立教学项目中检查 `dsh headless --help`，确认当前版本支持 `workspace-write` 和无人值守的审批策略。清楚模型计费方式后，可在研究目录运行以下命令。
+
+```powershell
+dsh headless --permission-mode workspace-write --approval-policy never "根据 teaching.json 按地区计算 2021 年签约且入选的合同数，按地区和合同号去重，区分零和缺失，写入 result.json。"
+node .research-memory/tool/bin/research-memory.js audit
+node .research-memory/tool/bin/research-memory.js status
+```
+
+| 观察到的情况 | 核对方法 |
+|---|---|
+| 模型请求返回 401 或 403 | 在 DSH 中核对当前入口的登录与访问权限。桌面端和 headless 可能使用不同配置 |
+| `UNKNOWN_MODEL` | 核对当前入口实际加载的插件和账号可用的模型目录。插件代码里出现的模型名不一定可用 |
+| `TRANSPORT` 或 `fetch failed` | 核对当前进程的网络和代理。能连接 GitHub 无法证明模型请求也能成功 |
+| 有表格，缺少任务回执 | 检查项目指令是否实际加载及执行本地命令的权限。已有未结任务时先核对任务号 |
+
+不要将密钥、完整配置或请求日志粘贴进项目。只有助手自行完成登记、写入、回读，且交付文件与记录一致，才能认定自主维护通过。
 
 ## 定期巡检
 

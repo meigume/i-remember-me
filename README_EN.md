@@ -21,7 +21,7 @@ The demo creates a separate folder. It computes three examples from hand-authore
 Choose one starting point in Windows PowerShell. From the extracted source root, run `$tool = (Resolve-Path .).ProviderPath` and `Set-Location ..`. Alternatively, start next to the verified local package and run these two commands.
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.2.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.3.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
@@ -49,7 +49,9 @@ node .research-memory/tool/bin/research-memory.js check
 
 For a real project, omit the teaching file. Run `setup` instead of `init --assistants` if you already initialized a database with this CLI. If you see `merge-required`, review and merge the [instructions](adapters/project.md) into your existing project rules before reopening the project.
 
-Use `previous` for the previous version of this same item and `depends` for its current upstream versions. Assign immutable labels with `tag`. Use `freeze` to preserve the registered files and records together. A tag alone does not store file contents. Backups include frozen evidence but exclude ordinary working files. Protect the database and backup directory like the original research data.
+Each item in a topic starts at edition 1. Use `edition TOPIC ITEM NUMBER` to retrieve earlier work. Keep the numeric record IDs in `previous` and `depends` for provenance. Run `impact ID` to inspect references and downstream results. Assign immutable labels with `tag`. Use `freeze` to preserve the registered files and records together. Backups include frozen evidence but exclude ordinary working files. Protect the database and backup directory like the original research data.
+
+You can register a project locally with `register StudyA` and look it up from another folder with `locate StudyA`. Run `preflight` in its root before writing. For an existing rc.2 installation, [review the upgrade steps](docs/release.md#升级已有项目) before replacing a project tool. Each private repository can host separate project folders. Review the progress page, rules and individual records with `preview` before syncing.
 
 The optional [assistant skill](skills/research-memory/SKILL.md) relies on actual CLI calls. Audit signals cover only instrumented writes. GitHub support is experimental, disabled by default and restricted to initialized private repositories. Review every shared field before enabling sync. This release candidate ships Chinese CLI messages and documentation. See [release notes](docs/release.md) for test coverage and limitations.
 

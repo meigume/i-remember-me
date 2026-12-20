@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
+import {DatabaseSync} from 'node:sqlite'
 import {fileURLToPath} from 'node:url'
 import {plan} from '../src/github.js'
 
@@ -20,6 +21,49 @@ function sandbox(initArgs=[]){
   return {dir,run}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+test('跨目录定位，重名、缺失和迁移不自动选择',()=>{
+  const home=fs.mkdtempSync(path.join(work,'home-'))
+  const {dir}=sandbox(['--assistants'])
+  const other=sandbox().dir
+  const locator=path.join(dir,'.research-memory/tool/src/projects.mjs')
+  function call(cwd,...args) {
+    const p=spawnSync(process.execPath,[locator,...args],{cwd,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}})
+    assert.equal(p.status,0,p.stderr)
+    return JSON.parse(p.stdout)
+  }
+  const locate=name=>call(home,'locate',name)
+  assert.equal(locate('Demo').status,'missing')
+  assert.equal(fs.readdirSync(home).length,0)
+  const first=call(dir,'register','Demo','年度统计')
+  assert.equal(path.dirname(first.file),path.join(home,'.research-memory-index'))
+  assert.equal(locate('demo').matches[0].root,fs.realpathSync(dir))
+  assert.equal(locate('年度统计').status,'found')
+  call(other,'register','其他项目','年度统计')
+  assert.equal(locate('年度统计').status,'ambiguous')
+  fs.renameSync(other,other+'-moved')
+  assert.equal(locate('其他项目').status,'unavailable')
+})
+test('预检拦截错误位置、只读进程和数据库占用，不新增记录或遗留探针',()=>{
+  const {dir,run}=sandbox()
+  const dbfile=path.join(dir,'.research-memory','records.sqlite')
+  const old=fs.readFileSync(dbfile)
+  assert.equal(run(['preflight',dir],undefined,2,work).step,'工作目录')
+  assert.equal(run(['preflight',dir]).ready,true)
+  for(const action of [['preflight'],['begin','Researcher','研究']]) {
+    const p=spawnSync(process.execPath,['--permission','--allow-fs-read=*',cli,...action],{cwd:dir,encoding:'utf8'})
+    assert.equal(p.status,action[0]==='begin'?1:2,p.stderr)
+    assert.match(p.stdout+p.stderr,/项目根目录/)
+  }
+  const db=new DatabaseSync(dbfile)
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    assert.equal(run(['preflight'],undefined,2).step,'SQLite 写入事务')
+    db.exec('ROLLBACK')
+  } finally {db.close()}
+  assert.deepEqual(fs.readFileSync(dbfile),old)
+  assert.deepEqual(run(['status']).open,[])
+  assert(!fs.readdirSync(dir,{recursive:true}).some(f=>f.includes('.write-check-')))
+})
 test('新项目自带可执行工具和 MIT，重复接入不改变研究记录',()=>{
   const {dir,run}=sandbox(['--assistants'])
   const tool=path.join(dir,'.research-memory/tool')
@@ -74,6 +118,48 @@ test('双端并发、任务归属、去重与按需检索',()=>{
   run(['signal','DSH','分类'])
   assert.equal(run(['check'],undefined,2).unmatched.length,1)
 })
+test('同名跨主题、平行事项与修订各自计版，旧引用始终指向原文',()=>{
+  const {dir,run}=sandbox()
+  const share={title:'教学规则',summary:'按年份核查',rule:'只统计有日期的行',method:'逐行检查',change:'登记口径'}
+  function save(topic,data){
+    const {task}=run(['begin','Codex',topic])
+    return run(['finish',task,'Codex','-'],data).record
+  }
+  const first=save('年份',{...record,share})
+  const other=save('地区',record)
+  const table=save('年份',{...record,item:'本地表名',depends:[first.id,other.id],share:{...share,title:'教学表格'}})
+  assert.deepEqual([first.edition,other.edition,table.edition],[1,1,1])
+  const docs=run(['preview']).docs
+  assert(docs['items/v3.md'].includes('[教学规则 · 第1版 · 现行](v1.md)'))
+  assert(docs['items/v3.md'].includes(share.method))
+  assert(!/本地表名|地区|本地研究说明/.test(JSON.stringify(docs)))
+  const second=save('年份',{...record,previous:first.id,summary:'补充处理依据',share})
+  assert.equal(second.edition,2)
+  assert.equal(run(['edition','年份',record.item,1]).summary,record.summary)
+  assert.equal(run(['edition','年份',record.item,2]).id,second.id)
+  run(['edition','地区',record.item,2],undefined,1)
+  run(['edition','年份',record.item,0],undefined,1)
+  assert.deepEqual(run(['history',first.id]).map(r=>[r.edition,r.id]),[[2,4],[1,1]])
+  assert.deepEqual(run(['impact',table.id]).upstream.map(r=>r.id),[1,2])
+  assert.equal(run(['impact',first.id]).downstream[0].id,table.id)
+  const revised=run(['preview']).docs
+  assert(revised['README.md'].includes('教学规则 · 第2版'))
+  assert(revised['items/v3.md'].includes('待复核'))
+  assert(!revised['items/v3.md'].includes('教学规则'))
+  assert(fs.readFileSync(path.join(dir,'.research-memory/views/items/v4.md'),'utf8').includes('替代同一事项第1版'))
+})
+test('仅冻结指定主成果，试算上游保留原用途',()=>{
+  const {dir,run}=sandbox()
+  fs.copyFileSync(new URL('../examples/teaching.json',import.meta.url),path.join(dir,'教学.json'))
+  const save=data=>run(['finish',run(['begin','DSH','教学']).task,'DSH','-'],data)
+  const src=save({...record,stage:'trial',files:['教学.json']})
+  const table=save({...record,item:'汇总表',stage:'delivery',depends:[src.version]})
+  run(['freeze','主成果',src.version],undefined,1)
+  const saved=run(['freeze','主成果',table.version])
+  assert.deepEqual(saved.sources.map(r=>r.stage),['trial','delivery'])
+  assert.equal(run(['verify','主成果']).files,1)
+  assert.equal(run(['check']).alerts,0)
+})
 test('来源变化、上游传播、冻结恢复和备份损坏',()=>{
   const {dir,run}=sandbox()
   const file=path.join(dir,'数据.json')
@@ -121,6 +207,9 @@ test('输入白名单与发布预览，独立修改触发停止',()=>{
     {share:{...share,source:'未许可字段'}},{share:{...share,summary:'notes/data.csv'}},{share:{...share,summary:'[链接]'}}])
     run(args,{...record,...bad},1)
   run([...args,'--offline'],{...record,share},1)
+  run([...args,'--defer-sync'],{...record,share},1)
+  run([...args,'--defer-sync'],record,1)
+  run(args,{...record,share:{...share,method:'notes/data.csv'}},1)
   run(args,{...record,share})
   const {docs}=run(['preview'])
   assert(!JSON.stringify(docs).includes(record.summary))
@@ -134,6 +223,32 @@ test('输入白名单与发布预览，独立修改触发停止',()=>{
   fs.appendFileSync(path.join(dir,'.research-memory/views/README.md'),'手工说明')
   run(['build'],undefined,1)
   run(['sync','auto'],undefined,1)
+})
+test('共享口径修订、写入后中断和独立编辑',()=>{
+  const {run}=sandbox()
+  const share={title:'教学分类',summary:'初始范围',rule:'仅纳入服务组'}
+  const publish=(previous,rule)=>{
+    const task=run(['begin','Researcher','教学分类'])
+    run(['finish',task.task,'Researcher','-'],{...record,previous,rule,share:{...share,rule}})
+    return run(['preview']).docs
+  }
+  const first=publish(0,share.rule)
+  const revised=publish(1,'服务和软件均纳入')
+  const none=Object.fromEntries(Object.keys(first).map(p=>[p,null]))
+  const before=plan(first,none,{},null).files
+  const prior={...before,'items/v2.md':null}
+  const update=plan(revised,prior,before,null)
+  const scoped=plan(revised,prior,before,null,'demo')
+  assert.equal(scoped.additions.length,3)
+  assert([...scoped.additions,...scoped.deletions].every(x=>x.path.startsWith('research-memory/demo/')))
+  for(const name of ['../demo','items','a/b',''])assert.throws(()=>plan(revised,prior,before,null,name))
+  assert.deepEqual(update.deletions,[{path:'research-memory/items/v1.md'}])
+  assert.equal(update.additions.length,3)
+  const after={...update.files,'items/v1.md':null}
+  const retry=plan(revised,after,before,update.files)
+  assert.equal(retry.additions.length+retry.deletions.length,0)
+  const edited=plan({...revised,'rules.md':revised['rules.md']+'独立校订'},update.files,update.files,null)
+  assert.throws(()=>plan(revised,edited.files,update.files,null),/远端独立修改/)
 })
 test('示例以实际数据生成三种研究结果',()=>{
   const script=fileURLToPath(new URL('../examples/demo.js',import.meta.url))

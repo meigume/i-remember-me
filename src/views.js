@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { inside, atomic, hash, problems } from './files.js'
 
-const titles={summary:'进度',rule:'规则',scope:'范围',check:'验证',next:'限制与下一步'}
+const titles={summary:'进度',rule:'规则',scope:'范围',method:'处理方法',check:'验证',change:'本次变化',next:'限制与下一步'}
 const labels={current:'现行',parallel:'平行',history:'历史',trial:'试算',delivery:'交付'}
 export function validateShare(s) {
   assert(s && typeof s==='object' && !Array.isArray(s) && s.title && s.summary && s.rule, '公开摘要须有 title、summary、rule')
@@ -14,23 +14,31 @@ export function validateShare(s) {
   }
 }
 
-// 永远从明确选择的共享字段生成远端文档。状态、编号与依赖是唯一的系统元数据。
+function titleFor(r,name) {
+  return name+' · 第'+r.edition+'版 · '+labels[r.stage]
+}
+function trace(id) {
+  return ['<details><summary>追溯信息</summary>','','内部记录 v'+id,'','</details>','']
+}
+// 远端只使用经审核的共享字段。禁止用本地事项名补全未共享的引用。
 export function pages(rows, risk) {
   const publicRows=rows.filter(r=>r.share)
+  const byId=new Map(publicRows.map(r=>[r.id,r]))
   const progress=['# 研究进度',''], rules=['# 数据处理规则','']
   const docs={}
   for (const r of publicRows) {
     const s=r.share
     validateShare(s)
     const id=r.id
-    const line=s.title+' · v'+id+' · '+labels[r.stage]+(risk.has(id)?' · 待复核':'')
+    const line=titleFor(r,s.title)+(risk.has(id)?' · 待复核':'')
     const name='items/v'+id+'.md'
     progress.push('## ['+line+']('+name+')','',s.summary,'',s.next || '','')
     rules.push('## ['+line+']('+name+')','',s.rule,'')
     const body=['# '+line,'']
     for (const [field,label] of Object.entries(titles)) if(s[field]) body.push('## '+label,'',s[field],'')
-    const refs=publicRows.filter(p=>r.depends.includes(p.id)).map(p=>'[v'+p.id+'](v'+p.id+'.md)')
+    const refs=r.depends.map(id=>byId.get(id)).filter(Boolean).map(p=>'['+titleFor(p,p.share.title)+'](v'+p.id+'.md)')
     if (refs.length) body.push('引用 '+refs.join(' · '),'')
+    body.push(...trace(id))
     docs[name]=body.join('\n')
   }
   return {'README.md':progress.join('\n'),'rules.md':rules.join('\n'),...docs}
@@ -38,18 +46,23 @@ export function pages(rows, risk) {
 
 export function render(rows, tags) {
   const risk=problems(rows)
+  const byId=new Map(rows.map(r=>[r.id,r]))
   const names=new Map()
   for (const t of tags) names.set(t.version,[...(names.get(t.version)||[]),t.name])
   const docs={},index=['# 本地研究进度','','仅在本地使用。由记录自动生成。',''],rules=['# 数据处理规则','']
   for (const r of rows) {
-    const title=r.topic+' · '+r.item+' · v'+r.id+' · '+labels[r.stage]+(risk.has(r.id)?' · 待复核':'')
+    const title=r.topic+' · '+titleFor(r,r.item)+(risk.has(r.id)?' · 待复核':'')
     const name='items/v'+r.id+'.md'
     index.push('## ['+title+']('+name+')','',r.summary,'',r.next,'')
     if (r.rule) rules.push('## ['+title+']('+name+')','',r.rule,'')
     const lines=['# '+title,'','研究版本 '+(names.get(r.id)?.join('、')||'未命名'),'']
     for (const [k,label] of Object.entries({...titles,lesson:'可复用经验'})) if(r[k]) lines.push('## '+label,'',r[k],'')
-    if (r.previous) lines.push('替代 v'+r.previous,'')
-    if (r.depends.length) lines.push('引用 '+r.depends.map(v=>'v'+v).join('、'),'')
+    if (r.previous) lines.push('替代同一事项第'+(r.edition-1)+'版','')
+    if (r.depends.length) lines.push('引用 '+r.depends.map(v=>{
+      const p=byId.get(v)
+      return p?'['+p.topic+' · '+titleFor(p,p.item)+'](v'+v+'.md)':'原依据 v'+v+' 已被替代，请复核'
+    }).join('、'),'')
+    lines.push(...trace(r.id))
     for (const f of r.files) lines.push('- '+f.path+' · SHA-256 '+f.sha)
     docs[name]=lines.join('\n')+'\n'
   }

@@ -1,24 +1,38 @@
 import assert from 'node:assert/strict'
 import {spawnSync} from 'node:child_process'
+import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 import {current,state,setState,transaction} from './store.js'
 import {pages} from './views.js'
 import {hash,problems} from './files.js'
 
-const prefix='research-memory/'
+function destination(folder) {
+  if(folder===undefined)return 'research-memory/'
+  assert(/^[a-z0-9][a-z0-9_-]{0,49}$/i.test(folder) && !/^items$/i.test(folder),'请使用独立的项目目录名')
+  return 'research-memory/'+folder+'/'
+}
 const oid=s=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0'+s).digest('hex')
 const pathOK=p=>/^(README\.md|rules\.md|items\/v[1-9]\d*\.md)$/.test(p)
 function api(query,variables) {
-  const result=spawnSync('gh',['api','--hostname','github.com','graphql','--input','-'],{
-    input:JSON.stringify({query,variables}),encoding:'utf8',timeout:45000,windowsHide:true,
-    env:{...process.env,GH_PROMPT_DISABLED:'1',GH_DEBUG:'',GH_NO_UPDATE_NOTIFIER:'1'}
-  })
-  assert(result.status===0,'GitHub 请求未完成，请检查 gh 登录、网络和权限。重试 sync 前核对远端')
+  // 只重试偶发网络故障下的查询。提交结果不明时保留待核验状态，禁止盲目重发。
+  let result
+  for(let attempt=0;attempt<3;attempt++) {
+    result=spawnSync('gh',['api','--hostname','github.com','graphql','--input','-'],{
+      input:JSON.stringify({query,variables}),encoding:'utf8',timeout:45000,windowsHide:true,
+      env:{...process.env,GH_PROMPT_DISABLED:'1',GH_DEBUG:'',GH_NO_UPDATE_NOTIFIER:'1'}
+    })
+    if(result.status===0)break
+    if(result.error?.code==='ENOENT')throw Error('未找到 GitHub CLI，请核对 gh 的安装位置')
+    const temporary=result.error?.code==='ETIMEDOUT' || /timeout|timed out|connection reset|forcibly closed|unexpected EOF|HTTP 50[234]\b/i.test(result.stderr??'')
+    if(!temporary || !query.startsWith('query(') || attempt===2)
+      throw Error(temporary?'GitHub 网络连接中断，请检查远端后重试 sync':'GitHub 请求未完成，请检查 gh 登录、网络和权限。重试 sync 前核对远端')
+  }
   const answer=JSON.parse(result.stdout)
   assert(!answer.errors && answer.data,'GitHub 响应未通过核验')
   return answer.data
 }
-function read(repo,paths) {
+function read(repo,paths,folder) {
+  const prefix=destination(folder)
   assert(/^[a-z0-9-]+\/[a-z0-9][a-z0-9_.-]*$/i.test(repo),'使用 owner/repo')
   const [owner,name]=repo.split('/')
   const fields=paths.map((p,i)=>{
@@ -35,13 +49,15 @@ export function preview(db) {
   const docs=pages(rows,problems(rows))
   return {docs,approval:hash(JSON.stringify(docs))}
 }
-export function connect(db, repo) {
+export function connect(db, repo,folder) {
   assert(!state(db,'github'),'已绑定仓库。更换前请先 disconnect')
-  const {id,branch}=read(repo,[])
-  setState(db,'github',{repo,id,branch,auto:false})
-  return {repo,branch,auto:false}
+  const {id,branch}=read(repo,[],folder)
+  const target={repo,branch,auto:false,...(folder?{folder}:{})}
+  setState(db,'github',{...target,id})
+  return target
 }
-export function plan(docs,before,previous,pending) {
+export function plan(docs,before,previous,pending,folder) {
+  const prefix=destination(folder)
   const files=Object.fromEntries(Object.entries(docs).map(([p,s])=>[p,oid(s)]))
   const additions=[],deletions=[]
   const recovered=pending && Object.keys(before).every(p=>before[p]===(pending[p]??null))
@@ -59,16 +75,28 @@ export function sync(db,approval,auto=false) {
   assert(config,'请先绑定私有仓库')
   const {docs,approval:actual}=preview(db)
   assert(approval===actual || (approval==='auto' && config.auto),'预览已变化，请先执行 preview 并核对摘要')
-  const key='github:'+config.id+':'+config.branch
+  try {
+    return syncReviewed(db,config,docs,actual,auto)
+  } catch (error) {
+    // 本地摘要不变也可能遇到远端冲突。保留最后成功提交，直到再次回读成功。
+    transaction(db,()=>{
+      if(isDeepStrictEqual(state(db,'github'),config))
+        setState(db,'github',{...config,verificationFailed:true})
+    })
+    throw error
+  }
+}
+function syncReviewed(db,config,docs,actual,auto) {
+  const key='github:'+config.id+':'+config.branch+(config.folder?':'+config.folder:'')
   const {files={},pending=null}=state(db,key)??{}
   const paths=[...new Set([...Object.keys(docs),...Object.keys(files),...Object.keys(pending||{})])]
   const inspect=()=>{
-    const remote=read(config.repo,paths)
+    const remote=read(config.repo,paths,config.folder)
     assert(remote.id===config.id && remote.branch===config.branch,'远端仓库标识或默认分支发生变化')
     return remote
   }
   const before=inspect()
-  const batch=plan(docs,before.files,files,pending)
+  const batch=plan(docs,before.files,files,pending,config.folder)
   const count=batch.additions.length+batch.deletions.length
   const claim=()=>{
     assert.deepEqual(state(db,'github'),config,'绑定已变化')
@@ -90,7 +118,7 @@ export function sync(db,approval,auto=false) {
   transaction(db,()=>{
     claim()
     setState(db,key,{files:batch.files,pending:null})
-    setState(db,'github',{...config,auto:config.auto||auto,lastVerified:after.head,approval:actual})
+    setState(db,'github',{...config,auto:config.auto||auto,lastVerified:after.head,approval:actual,verificationFailed:false})
   })
-  return {repo:config.repo,verified:paths.length,changed:count,head:after.head,auto:config.auto||auto}
+  return {repo:config.repo,directory:destination(config.folder),verified:paths.length,changed:count,head:after.head,auto:config.auto||auto}
 }

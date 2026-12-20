@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {init, open, number, begin, finish, current, tags, detail, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
+import {init, open, number, begin, finish, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
 import {inside, safeName, problems, readInput, json, atomic} from '../src/files.js'
 import {render} from '../src/views.js'
 import {freeze, verify, backup, restore} from '../src/snapshot.js'
 import {connect, preview, sync} from '../src/github.js'
 import {setup} from '../src/setup.js'
+import {projectCommand,preflight} from '../src/projects.mjs'
 
 const help = [
   'Research Memory · Node.js 24.14+',
+  'register NAME [ALIAS...] | locate NAME | preflight [ROOT]',
   'init [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
-  'begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE | finish TASK AGENT INPUT.json|-|unchanged [--offline]',
+  'edition TOPIC ITEM NUMBER | begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE',
+  'finish TASK AGENT INPUT.json|-|unchanged [--offline|--defer-sync]',
   'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
   'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
-  'preview | connect OWNER/REPO | sync APPROVAL [--auto] | disconnect',
+  'preview | connect OWNER/REPO [FOLDER] | sync APPROVAL [--auto] | disconnect',
   'Use init --assistants for a new study, setup for an existing database. Remote publication is disabled by default.'
 ].join('\n')
 function audit(db) {
@@ -37,7 +40,7 @@ function check(db) {
   const snapshots=db.prepare('SELECT name FROM frozen').all().map(x=>verify(db,x.name))
   const unmatched=audit(db).flatMap(a=>a.unmatched.map(s=>({...s,agent:a.agent})))
   const remote=state(db,'github')
-  const pending=Boolean(remote && remote.approval!==preview(db).approval)
+  const pending=Boolean(remote && (remote.verificationFailed || remote.approval!==preview(db).approval))
   const alerts=Object.keys(risks).length+overdue.length+unmatched.length+Number(pending)
   return {versions,risks,overdue,unmatched,pending,snapshots,alerts}
 }
@@ -50,7 +53,8 @@ function impact(db,id) {
   }
   const paths=new Set(selected.files.map(f=>f.path))
   const shared=all.filter(r=>!seen.has(r.id) && r.files.some(f=>paths.has(f.path))).map(compact)
-  return {selected:compact(selected),downstream,shared}
+  const upstream=selected.depends.map(v=>compact(detail(db,v)))
+  return {selected:compact(selected),upstream,downstream,shared}
 }
 function run(db,cmd,args) {
   const [a,b,c]=args
@@ -77,13 +81,18 @@ function run(db,cmd,args) {
     case 'finish': {
       size(3,4)
       const offline=args[3]==='--offline'
-      assert(args.length===3||offline,'未知结清选项')
+      const defer=args[3]==='--defer-sync'
+      assert(args.length===3||offline||defer,'未知结清选项')
       const data=c==='unchanged'?undefined:readInput(c)
       if(offline && data)assert(data.share==null,'离线记录不得附带共享摘要')
-      const receipt=lock(()=>finish(db,a,b,data))
+      const receipt=lock(()=>{
+        if(defer)assert(data?.share && state(db,'github')?.auto,'仅已授权自动同步的项目可暂存审核后的共享摘要')
+        return finish(db,a,b,data)
+      })
       try {
         receipt.views=build()
-        if(data && !offline && state(db,'github')?.auto) receipt.github=sync(db,'auto')
+        if(defer)receipt.github={deferred:true,verified:false}
+        else if(data && !offline && state(db,'github')?.auto) receipt.github=sync(db,'auto')
         return receipt
       } catch (error) {
         process.exitCode=3
@@ -102,11 +111,15 @@ function run(db,cmd,args) {
     case 'detail':
       size(1)
       return detail(db,a)
+    case 'edition':
+      size(3)
+      return edition(db,a,b,c)
     case 'history': {
       size(1)
       const row=detail(db,a)
+      const names=tags(db)
       return db.prepare('SELECT id,previous,created FROM record WHERE topic=? AND item=? ORDER BY id DESC').all(row.topic,row.item)
-        .map(r=>({...r,tags:tags(db).filter(t=>t.version===r.id).map(t=>t.name)}))
+        .map((r,i,all)=>({...r,topic:row.topic,item:row.item,edition:all.length-i,tags:names.filter(t=>t.version===r.id).map(t=>t.name)}))
     }
     case 'impact':
       size(1)
@@ -169,7 +182,7 @@ function run(db,cmd,args) {
         catch {summary.syncFailed=true}
       }
       const report=check(db)
-      if(summary.syncFailed)report.alerts++
+      if(summary.syncFailed && !report.pending)report.alerts++
       atomic(inside('health.json'),json({...summary,...report}))
       setState(db,'lastDaily',{at:summary.at,alerts:report.alerts})
       if(report.alerts)process.exitCode=2
@@ -179,8 +192,8 @@ function run(db,cmd,args) {
       size(0)
       return preview(db)
     case 'connect':
-      size(1)
-      return lock(()=>connect(db,a))
+      size(1,2)
+      return lock(()=>connect(db,a,b))
     case 'sync':
       size(1,2)
       assert(!b||b==='--auto','仅支持 --auto')
@@ -192,6 +205,11 @@ function run(db,cmd,args) {
   }
 }
 function main([cmd,...args]) {
+  if(['register','locate','preflight'].includes(cmd))return console.log(json(projectCommand(cmd,args)))
+  if(cmd==='begin') {
+    const result=preflight()
+    if(!result.ready)throw Error(result.step+' · '+result.reason+' · '+result.next)
+  }
   if(!cmd || ['help','--help','-h'].includes(cmd)) return console.log(help)
   if(cmd==='--version')return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version)
   if(cmd==='init') {
