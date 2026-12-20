@@ -78,14 +78,27 @@ export function lookup(rows, query) {
     Number((r.summary+' '+r.rule+' '+r.lesson).toLowerCase().includes(w)), 0)
   return rows.map(r => ({ r, score:score(r) })).filter(x => x.score).sort((a,b) => b.score-a.score || b.r.id-a.r.id).slice(0,5).map(x => x.r)
 }
-export function begin(db, agent, topic, focus) {
-  safeName(agent); safeName(topic)
+export function handoff(db, topic, focus) {
+  safeName(topic)
   const base = baseline(db,topic), rows = current(db)
-  const others = db.prepare('SELECT id,agent FROM task WHERE topic=? AND closed IS NULL').all(topic)
+  const others = db.prepare('SELECT id,agent,started FROM task WHERE topic=? AND closed IS NULL').all(topic)
   const lessons = lookup(rows.filter(r => r.lesson), focus || topic).map(r => ({ id:r.id, lesson:r.lesson }))
   const records = rows.filter(r=>r.topic===topic).reverse()
+  const focused=focus?lookup(records,focus):[]
+  const chosen=[...new Set([...focused,...records])].slice(0,4)
+  const linked=new Set(chosen.map(r=>r.id))
+  for(const r of rows.slice().reverse())if(linked.has(r.id))for(const v of r.depends)linked.add(v)
+  const risk=problems(rows.filter(r=>linked.has(r.id)))
+  const recent=chosen.map(r=>({...compact(r),agent:r.agent,created:r.created,rule:r.rule,
+    files:r.files.map(f=>f.path),sample:r.sample,review:risk.get(r.id)??[],next:r.next}))
+  const next=risk.size?'核实有变化的文件或上游':recent.find(r=>r.next)?.next||'核对目标和来源'
+  return {baseline:base,others,count:records.length,recent,lessons,next}
+}
+export function begin(db, agent, topic, focus) {
+  safeName(agent)
+  const brief=handoff(db,topic,focus),base=brief.baseline
   const id = db.prepare('INSERT INTO task(agent,topic,baseline,started) VALUES(?,?,?,?)').run(agent,topic,base,now()).lastInsertRowid
-  return { task:id, baseline:base, others, count:records.length, recent:records.slice(0,4).map(compact), lessons }
+  return {task:id,...brief}
 }
 export function closure(rows, ids) {
   const want = new Set(ids)
@@ -102,7 +115,13 @@ function validateText(text, limit) {
 }
 function prepare(input, old, rows, task) {
   const { item, previous, summary, rule='', next='', stage='current', lesson='', tags=[], files=[], depends=[], share=null } = input
-  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share'].includes(k)), '存在未知字段，请参阅模板')
+  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample'].includes(k)), '存在未知字段，请参阅模板')
+  const {sample}=input
+  if(sample!==undefined){
+    assert(sample&&Object.keys(sample).sort().join(',')==='count,scope,unit','sample 只支持 count、unit 和 scope')
+    assert(Number.isSafeInteger(sample.count)&&sample.count>=0,'样本量须为非负整数')
+    for(const s of [sample.unit,sample.scope])validateText(s,100)
+  }
   safeName(item)
   assert.equal(previous, old?.id ?? 0, '同一事项 previous 不符，请核对当前版本')
   assert(stages.includes(stage), '版本用途不正确')
@@ -119,12 +138,74 @@ function prepare(input, old, rows, task) {
   assert(!parents.some(r=>r.topic===task.topic && r.item===item),'不能直接或间接引用自身')
   assert(problems(parents).size===0,'上游来源待复核')
   const sources=unique(files).slice().sort().map(evidence)
-  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share }
+  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample }
 }
 export function taskFor(db, id, agent) {
   const task = db.prepare('SELECT * FROM task WHERE id=? AND agent=? AND closed IS NULL').get(number(id),agent)
   assert(task, '未找到该助手的未结任务')
   return task
+}
+// 调用方在同一 SQLite 写事务中完成检查和登记。未登记的外部进程不受约束。
+export function release(db,id,agent) {
+  const t=taskFor(db,id,agent)
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reservation'").get())
+    db.prepare('DELETE FROM reservation WHERE task=?').run(t.id)
+  return {released:t.id}
+}
+export function reserve(db,id,agent,plan) {
+  const t=taskFor(db,id,agent)
+  assert.equal(t.baseline,baseline(db,t.topic),'同主题已更新，请复核后 refresh')
+  assert(plan&&Object.keys(plan).every(k=>['read','write'].includes(k)),'仅支持 read 和 write 数组')
+  const requests=new Map()
+  for(const mode of ['read','write']){
+    for(const file of unique(plan[mode]??[])){
+      const stat=fs.lstatSync(local(file),{throwIfNoEntry:false})
+      assert(stat?stat.isFile()&&stat.nlink===1:mode==='write','输入须存在，拒绝目录和硬链接')
+      const key=hash(file.normalize('NFC').toLowerCase())
+      requests.set(key,{mode,file})
+    }
+  }
+  assert(requests.size,'请声明使用的文件')
+  db.exec('CREATE TABLE IF NOT EXISTS reservation(resource TEXT,task INTEGER,mode TEXT,PRIMARY KEY(resource,task))')
+  const peers=db.prepare('SELECT t.id,t.agent,r.mode FROM reservation r JOIN task t ON t.id=r.task WHERE t.closed IS NULL AND t.id<>? AND r.resource=?')
+  const add=db.prepare("INSERT INTO reservation VALUES(?,?,?) ON CONFLICT(resource,task) DO UPDATE SET mode='write' WHERE excluded.mode='write'")
+  for(const [key,{file,mode}] of requests){
+    for(const p of peers.all(t.id,key))assert(p.mode==='read'&&mode==='read',
+      '文件冲突 '+file+' 已由 '+p.agent+' 任务 '+p.id+' 登记 '+p.mode+'，请暂停或另存')
+    add.run(key,t.id,mode)
+  }
+  return {task:t.id,checked:requests.size}
+}
+export function compare(db,newId,oldId){
+  const after=detail(db,newId)
+  assert(after.previous,'首版没有上一版')
+  const before=detail(db,oldId??after.previous)
+  assert(before.id<after.id&&before.topic===after.topic&&before.item===after.item,'只能按先后次序比较同一事项')
+  const changes={}
+  for(const k of ['summary','rule','stage','next','depends','tags','lesson']){
+    if(!isDeepStrictEqual(before[k],after[k]))changes[k]={before:before[k],after:after[k]}
+  }
+  const from=new Map(before.files.map(f=>[f.path,f.sha])),to=new Map(after.files.map(f=>[f.path,f.sha]))
+  const files=[]
+  for(const path of new Set([...from.keys(),...to.keys()])){
+    if(from.get(path)!==to.get(path))files.push({path,change:!from.has(path)?'新增登记':!to.has(path)?'不再登记':'内容变化'})
+  }
+  const a=before.sample,b=after.sample
+  const delta=a&&b&&a.unit===b.unit&&a.scope===b.scope?b.count-a.count:null
+  const sample={before:a??null,after:b??null,delta,note:delta===null?'范围、单位或数量不足以比较':'仅为净变化，进出须按主键核查'}
+  // 追溯实际使用的历史中间表，避免把其后继版本误当作旧依据。
+  const rows=current(db),byId=new Map(rows.map(r=>[r.id,r])),memo=new Map([[before.id,true]])
+  function affected(id){
+    if(id<before.id)return false
+    if(!memo.has(id)){
+      const r=byId.get(id)??detail(db,id)
+      memo.set(id,r.depends.some(v=>v<id&&affected(v)))
+    }
+    return memo.get(id)
+  }
+  const downstream=rows.filter(r=>r.depends.some(affected)).map(compact)
+  const action=downstream.length?'复核仍引用旧版的成果，确认影响后复算':'未发现已登记的有效下游，另查未登记使用情况'
+  return {before:compact(before),after:compact(after),changes,files,sample,downstream,action}
 }
 export function finish(db, id, agent, input) {
   const t=taskFor(db,id,agent)
@@ -145,8 +226,10 @@ export function finish(db, id, agent, input) {
       result='v'+version
     }
   }
+  const diff=version&&result!=='duplicate'&&input.previous?compare(db,version):undefined
+  release(db,id,agent)
   db.prepare('UPDATE task SET closed=?,result=? WHERE id=?').run(now(),result,t.id)
-  return { task:t.id, result, version, ...(version ? {record:compact(detail(db,version))} : {}) }
+  return { task:t.id, result, version, diff, ...(version ? {record:compact(detail(db,version))} : {}) }
 }
 export function verifyDB(db) {
   assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok')

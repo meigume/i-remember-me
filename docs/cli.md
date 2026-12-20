@@ -16,10 +16,14 @@
 | `init --assistants` | 初始化并安装项目内工具、助手说明和项目指令。已有指令保留 |
 | `setup` | 在已初始化或从备份恢复的项目内接入助手。遇到不同的工具文件停止，遇到不同的 AGENTS.md 提示人工合并 |
 | `status` | 查看未结任务、标签、冻结清单和最近巡检状态 |
-| `begin AGENT TOPIC [FOCUS]` | 登记任务，返回基准、最近四项记录和相关经验。用空格分隔多个检索词并整体加引号 |
+| `begin AGENT TOPIC [FOCUS]` | 登记任务并返回交接摘要、基准和经验。可给出关键词，优先展示匹配成果 |
+| `handoff TOPIC [FOCUS]` | 只读查看至多四项成果、依据、并行任务、复核提示和下一步 |
+| `diff [OLD_ID] NEW_ID` | 比较同一事项的两个版本，省略旧编号则取上一版。修订成功后 finish 也会返回 diff |
+| `reserve TASK AGENT PLAN` | 读写前登记文件，PLAN 为相对 JSON 路径或标准输入 `-` |
+| `release TASK AGENT` | 释放自己未结任务的所有登记。成功 finish 也会释放 |
 | `project TOPIC` | 查看该主题的全部有效事项及来源风险 |
 | `search WORDS` | 按主题、事项、标签、正文与经验查找最多五项 |
-| `detail ID` / `history ID` | 查看指定记录的完整内容或同一事项的修订链 |
+| `detail ID` / `history ID` | 查看指定记录的完整内容或同一事项的修订链。这里和 impact 均接受 1、v1、ID-000001 三种记录编号写法。写入、任务号及版次仍使用数字 |
 | `edition TOPIC ITEM NUMBER` | 按主题、事项和从 1 起算的版次读取原文。与 detail 返回相同记录。修订前须另查现行 ID |
 | `impact ID` | 列出当前直接和间接下游。共用文件的事项另列，实际影响需要研究者核查 |
 | `refresh TASK AGENT BASELINE` | 先核对本主题，使用旧基准读取变更。再次判断应当使用的 previous 与 depends |
@@ -28,6 +32,21 @@
 | `signal AGENT TOPIC` / `audit` | 登记一次已发生的写入信号，或查看近七天信号、任务和更早的未结任务 |
 
 记录中的 `edition` 为同一主题、同一事项的版次。每次修订引用上一条记录的 `id`。回执的 `version` 保留内部编号，`record.edition` 用于展示。任务号与基准也独立于版次。旧库直接读取，无需为改名重新提交。查看旧成果的 `impact` 时，upstream 给出当时的直接引用，downstream 给出当前仍依赖它的成果。
+
+## 文件读写与版本比较
+
+在同一研究目录内，两个助手分别用 begin 返回的任务号和自己的助手名登记计划。例子中的 `$taskId` 和 `$agent` 取自当前任务，输入文件必须存在。使用 PowerShell 时执行以下命令。
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+@{read=@('data/annual.csv');write=@('results/summary.csv')} |
+    ConvertTo-Json -Compress | node .research-memory/tool/bin/research-memory.js reserve $taskId $agent -
+if ($LASTEXITCODE) { throw '请先解决冲突或权限问题' }
+```
+
+同库跨主题检查，路径按大小写不敏感方式比较。每类最多 50 个文件。可追加登记，已登记的写入不会降为读取。多方可读，一方写入时其他任务不能再登记读写同一文件。一批申请有冲突时整批撤销，保留之前成功的登记。等对方结清或改用独立文件后再申请。中断后核实原任务再释放，不能按时间猜测任务已结束。此机制只协调已登记的任务，仍需保护原件并检查外部改动。
+
+比较时可用 `diff 1 3`。工具列出规则及文件变化、样本净变化与仍使用旧依据的成果，包括通过历史中间表引用的下游。复算前核实变更范围及实际使用的字段。
 
 ## 一条完整记录
 
@@ -42,6 +61,7 @@
   "tags": ["覆盖", "去重"],
   "lesson": "先核实披露范围，再解释零值。",
   "files": ["data/annual.csv", "code/build.py"],
+  "sample": {"count": 120, "unit": "合同", "scope": "教学年度样本"},
   "depends": [],
   "share": null
 }
@@ -50,6 +70,8 @@
 输入只允许上面这些字段。请自行准备实际存在的来源文件。首次登记时传数字 0，修订时传该主题下**同名事项**的现行 ID。相同内容和指纹不会追加版本。每次提交是一条完整记录。删去可选字段会使新版本不再包含它们。平行方案使用不同事项名。用途可选 current、parallel、trial、delivery、history。任何用途均按每个事项最后一次提交展示，历史用途不自动变成现行用途。
 
 `files` 是相对项目根目录的普通文件，拒绝绝对路径、隐藏目录与链接。支持的后缀见 [files.js](../src/files.js)。`depends` 是可用上游编号的数组。最多登记各 50 项。校验使用全文件 SHA-256，大文件会增加耗时。文件移动、缺失、不可读或内容变化均需要重新核查。工具无法从缺失的挂载点推断文件是否已删除。
+
+`sample` 仅在本地使用。每次用实际核验的非负整数填写 count，单位和范围须明确，未核实就省略。仅当两次 unit 和 scope 完全一致时才计算净差。总数不变仍可能有成员进出。该字段不进入共享摘要。
 
 ## 冻结和恢复
 

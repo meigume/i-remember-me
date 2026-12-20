@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import {init, open, number, begin, finish, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
+import {init, open, number, begin, finish, handoff, compare, reserve, release, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
 import {inside, safeName, problems, readInput, json, atomic} from '../src/files.js'
 import {render} from '../src/views.js'
 import {freeze, verify, backup, restore} from '../src/snapshot.js'
@@ -13,7 +13,9 @@ const help = [
   'Research Memory · Node.js 24.14+',
   'register NAME [ALIAS...] | locate NAME | preflight [ROOT]',
   'init [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
+  'Read-only detail, history and impact accept 1, v1 or ID-000001 for the same record.',
   'edition TOPIC ITEM NUMBER | begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE',
+  'diff [OLD_ID] NEW_ID | handoff TOPIC [FOCUS] | reserve TASK AGENT PLAN.json|- | release TASK AGENT',
   'finish TASK AGENT INPUT.json|-|unchanged [--offline|--defer-sync]',
   'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
   'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
@@ -44,6 +46,10 @@ function check(db) {
   const alerts=Object.keys(risks).length+overdue.length+unmatched.length+Number(pending)
   return {versions,risks,overdue,unmatched,pending,snapshots,alerts}
 }
+// 旧笔记中的编号仅用于追溯。写入参数、任务号和成果版次仍须使用数字。
+function recordId(value) {
+  return number(value.replace(/^(?:v|ID-)0*/i,''))
+}
 function impact(db,id) {
   const selected=detail(db,id)
   const all=current(db), seen=new Set([selected.id])
@@ -68,6 +74,20 @@ function run(db,cmd,args) {
     case 'begin':
       size(2,3)
       return lock(()=>begin(db,a,b,c))
+    case 'handoff':
+      size(1,2)
+      return handoff(db,a,b)
+    case 'diff':
+      size(1,2)
+      return compare(db,recordId(b??a),b===undefined?undefined:recordId(a))
+    case 'reserve': {
+      size(3)
+      const plan=readInput(c)
+      return lock(()=>reserve(db,a,b,plan))
+    }
+    case 'release':
+      size(2)
+      return lock(()=>release(db,a,b))
     case 'refresh':
       size(3)
       return lock(()=>{
@@ -110,20 +130,20 @@ function run(db,cmd,args) {
       return lookup(current(db),args.join(' ')).map(compact)
     case 'detail':
       size(1)
-      return detail(db,a)
+      return detail(db,recordId(a))
     case 'edition':
       size(3)
       return edition(db,a,b,c)
     case 'history': {
       size(1)
-      const row=detail(db,a)
+      const row=detail(db,recordId(a))
       const names=tags(db)
       return db.prepare('SELECT id,previous,created FROM record WHERE topic=? AND item=? ORDER BY id DESC').all(row.topic,row.item)
         .map((r,i,all)=>({...r,topic:row.topic,item:row.item,edition:all.length-i,tags:names.filter(t=>t.version===r.id).map(t=>t.name)}))
     }
     case 'impact':
       size(1)
-      return impact(db,a)
+      return impact(db,recordId(a))
     case 'status':
       size(0)
       return {open:db.prepare('SELECT * FROM task WHERE closed IS NULL').all(),current:current(db).length,

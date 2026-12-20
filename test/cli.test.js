@@ -21,6 +21,59 @@ function sandbox(initArgs=[]){
   return {dir,run}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+test('接续与差异核对只使用已登记的证据，追踪被替代的中间表',()=>{
+  const {dir,run}=sandbox()
+  const data=fs.readFileSync(new URL('../examples/teaching.json',import.meta.url))
+  fs.writeFileSync(path.join(dir,'教学.json'),data)
+  const {firms}=JSON.parse(data)
+  const save=(agent,entry)=>run(['finish',run(['begin',agent,'教学']).task,agent,'-'],entry)
+  const first={...record,files:['教学.json'],next:'核对表一',rule:'只计服务',
+    sample:{unit:'企业',scope:'教学全样本',count:firms.filter(f=>f.sector==='服务').length}}
+  const initial=save('Codex',first)
+  const table=save('DSH',{...record,item:'表一',depends:[initial.version]})
+  save('Codex',{...record,item:'复查表',depends:[table.version]})
+  const updated={...first,previous:initial.version,rule:'计入服务和软件',
+    sample:{...first.sample,count:firms.filter(f=>['服务','软件'].includes(f.sector)).length}}
+  const receipt=save('DSH',updated)
+  assert.equal(receipt.diff.sample.delta,1)
+  assert.equal(receipt.diff.changes.rule.before,first.rule)
+  assert.deepEqual(receipt.diff.downstream.map(r=>r.item),['表一','复查表'])
+  assert.deepEqual(run(['diff',receipt.version]),receipt.diff)
+  assert.deepEqual(run(['diff','v1',receipt.version]),receipt.diff)
+  run(['diff',table.version,receipt.version],undefined,1)
+  const brief=run(['handoff','教学','表一'])
+  assert(brief.recent.find(r=>r.item==='表一').review.length)
+  assert.equal(run(['status']).open.length,0)
+  save('Codex',{...record,item:'表一',previous:table.version,depends:[receipt.version]})
+  assert.deepEqual(run(['diff',receipt.version]).downstream.map(r=>r.item),['复查表'])
+  const subset=firms.filter(f=>f.sector==='软件')
+  const changed=save('DSH',{...updated,rule:'只计软件',previous:receipt.version,
+    sample:{...first.sample,count:subset.length,scope:'软件样本'}})
+  assert.equal(changed.diff.sample.delta,null)
+  assert(!JSON.stringify(run(['preview'])).includes('软件样本'))
+})
+test('同库跨主题文件登记原子生效，读读共存，读写和写写冲突暂停',()=>{
+  const {dir,run}=sandbox()
+  fs.copyFileSync(new URL('../examples/teaching.json',import.meta.url),path.join(dir,'教学.json'))
+  const a=run(['begin','Codex','分析']).task
+  const b=run(['begin','DSH','核查']).task
+  const left=['reserve',a,'Codex','-'],right=['reserve',b,'DSH','-']
+  run(left,{read:['教学.json'],write:['统计表.json']})
+  run(right,{read:['教学.json']})
+  run(right,{write:['教学.json']},1)
+  run(right,{write:['../越界.json']},1)
+  run(right,{read:['不存在.csv']},1)
+  assert.match(run(right,{write:['别表.json','统计表.JSON']},1),/文件冲突/)
+  run(left,{write:['别表.json']})
+  run(['release',a,'DSH'],undefined,1)
+  fs.copyFileSync(path.join(dir,'教学.json'),path.join(dir,'统计表.json'))
+  run(right,{read:['统计表.json']},1)
+  run(['finish',a,'Codex','unchanged'])
+  run(right,{read:['统计表.json']})
+  run(['release',b,'DSH'])
+  run(['finish',b,'DSH','unchanged'])
+  run(right,{read:['统计表.json']},1)
+})
 test('跨目录定位，重名、缺失和迁移不自动选择',()=>{
   const home=fs.mkdtempSync(path.join(work,'home-'))
   const {dir}=sandbox(['--assistants'])
@@ -147,6 +200,22 @@ test('同名跨主题、平行事项与修订各自计版，旧引用始终指�
   assert(revised['items/v3.md'].includes('待复核'))
   assert(!revised['items/v3.md'].includes('教学规则'))
   assert(fs.readFileSync(path.join(dir,'.research-memory/views/items/v4.md'),'utf8').includes('替代同一事项第1版'))
+})
+test('旧笔记中的记录编号只用于查询，不能作为任务号、写入编号或版次',()=>{
+  const {dir,run}=sandbox()
+  const id=run(['begin','Codex','教学']).task
+  run(['finish','v'+id,'Codex','-'],record,1)
+  run(['finish',id,'Codex','-'],record)
+  const file=path.join(dir,'.research-memory','records.sqlite')
+  const before=fs.readFileSync(file)
+  for(const cmd of ['detail','history','impact']){
+    const expected=run([cmd,1])
+    for(const alias of ['v1','ID-000001'])assert.deepEqual(run([cmd,alias]),expected)
+  }
+  for(const bad of ['v0','ID-000000','v1.0','ID-v1','v9007199254740992'])run(['detail',bad],undefined,1)
+  run(['tag','教学版','v1'],undefined,1)
+  run(['edition','教学',record.item,'ID-000001'],undefined,1)
+  assert.deepEqual(fs.readFileSync(file),before)
 })
 test('仅冻结指定主成果，试算上游保留原用途',()=>{
   const {dir,run}=sandbox()
