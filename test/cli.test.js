@@ -21,6 +21,27 @@ function sandbox(initArgs=[]){
   return {dir,run}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+test('两端接续保留本地限制，单独的脱敏汇总可以预览',()=>{
+  const {run}=sandbox()
+  const share={title:'教学核查',summary:'分组检查完成',rule:'按年份分组'}
+  const a=run(['begin','Codex','教学']).task
+  const save=['finish',a,'Codex','-']
+  run(save,{...record,localOnly:true,share},1)
+  const first=run(save,{...record,localOnly:true})
+  const b=run(['begin','DSH','教学']).task
+  const revise=['finish',b,'DSH','-']
+  const data={...record,summary:'更新本地说明',previous:first.version}
+  run(revise,{...data,share},1)
+  run(revise,{...data,localOnly:false},1)
+  run(revise,data)
+  const next=['finish',run(['begin','Codex','教学']).task,'Codex','-']
+  const aggregate={...record,item:'统计',share}
+  for(const summary of ['姓名：教学示例','附件.zip','%2Ffolder'])run(next,{...aggregate,share:{...share,summary}},1)
+  run(next,aggregate)
+  const docs=JSON.stringify(run(['preview']).docs)
+  assert.match(docs,/教学核查/)
+  assert.doesNotMatch(docs,/更新本地说明/)
+})
 test('未绑定项目执行到期检查保持本地状态',()=>{
   const {run}=sandbox()
   const before=run(['preview'])

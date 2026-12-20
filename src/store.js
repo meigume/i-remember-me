@@ -115,7 +115,10 @@ function validateText(text, limit) {
 }
 function prepare(input, old, rows, task) {
   const { item, previous, summary, rule='', next='', stage='current', lesson='', tags=[], files=[], depends=[], share=null } = input
-  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample'].includes(k)), '存在未知字段，请参阅模板')
+  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample','localOnly'].includes(k)), '存在未知字段，请参阅模板')
+  assert(input.localOnly===undefined || typeof input.localOnly==='boolean','localOnly 须为布尔值')
+  const localOnly=old?.localOnly || input.localOnly
+  assert(!localOnly || (share===null && input.localOnly!==false),'仅本地事项不能共享或解除限制，请另建脱敏汇总')
   const {sample}=input
   if(sample!==undefined){
     assert(sample&&Object.keys(sample).sort().join(',')==='count,scope,unit','sample 只支持 count、unit 和 scope')
@@ -138,7 +141,7 @@ function prepare(input, old, rows, task) {
   assert(!parents.some(r=>r.topic===task.topic && r.item===item),'不能直接或间接引用自身')
   assert(problems(parents).size===0,'上游来源待复核')
   const sources=unique(files).slice().sort().map(evidence)
-  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample }
+  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample,...(localOnly?{localOnly:true}:{}) }
 }
 export function taskFor(db, id, agent) {
   const task = db.prepare('SELECT * FROM task WHERE id=? AND agent=? AND closed IS NULL').get(number(id),agent)

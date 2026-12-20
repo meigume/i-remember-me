@@ -1,18 +1,24 @@
-# Research Memory
+# i remember me
 
-**换一个 AI，研究不用从头再来。**
+**时隔一个月，我还记得我是哪个领域的专家。**
+
+也记得那张表为什么少了三行，当时按哪一年统计，改了口径以后，论文里的哪张表得跟着重算。
+
+Research Memory 是一份留在项目里的研究笔记。**换一个 AI，研究不用从头再来。**
 
 [自带技能、第三方插件与作者](#这套工作流由谁提供) · [DSH Less Thinking 联动](#让-dsh-少走弯路也能把研究做完)
 
 [English](README_EN.md) · [两分钟体验](#两分钟体验) · [三组教学案例](examples/README.md) · [设计参考与致谢](#设计参考与致谢) · [核心架构](#核心架构) · [接入 AI 助手](docs/assistants.md) · [科研技能与插件](#科研技能与插件) · [开源维护功能清单](#开源维护功能清单) · [命令参考](docs/cli.md) · [数据安全](SECURITY.md)
 
-昨天让 Codex 按签约年做统计，今天换 DSH 接着做。
+上个月让 Codex 按签约年统计合同。一个月后，打开同一个项目，换 DSH 接着做。
 
-> 沿用昨天的规则，改按公告年再算一份，原表留着。
+> 沿用上次的规则，改按公告年再算一份，原表留着。
 
 Research Memory 把**上次怎么算、用了哪些文件、哪些表还在引用旧结果**记在项目里。助手加载项目规则后，可以从同一份记录接着工作。论文投稿时，还可以把指定版本和已登记的上游文件一起保存。
 
-**0.1.0-rc.5 · 发布候选版** · [MIT 许可证](LICENSE) · [第一次使用](#第一次让-ai-维护研究记录) · [升级已有项目](docs/release.md#升级已有项目)
+**0.1.0-rc.6 · 发布候选版** · [MIT 许可证](LICENSE) · [第一次使用](#第一次让-ai-维护研究记录) · [升级已有项目](docs/release.md#升级已有项目)
+
+**换了助手，保密要求也跟着走。** Codex 登记明细处理事项时填入 `"localOnly": true`，DSH 续做时即使忘记写这个字段，工具也会拒绝给同一事项添加共享摘要。另建汇总事项，检查预览后再同步。项目目录和模型能看到的内容仍须单独管理，详见[安全边界](SECURITY.md)。
 
 需要 Node.js 24.14 或更高版本。没有第三方运行时依赖。默认离线，可单独使用。GitHub 同步为可选实验功能。
 
@@ -176,7 +182,7 @@ Set-Location ..
 在存放安装包的文件夹打开 PowerShell。安装到当前目录下的新文件夹，保持压缩包原名。
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.5.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.6.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 
@@ -196,7 +202,7 @@ New-Item -ItemType Directory -Path my-study -ErrorAction Stop | ForEach-Object {
 }
 ```
 
-应看到版本 `0.1.0-rc.5`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
+应看到版本 `0.1.0-rc.6`、`instructions: created`、`current: 0` 和空的 `open`。项目内已有 `AGENTS.md`、助手说明、本地工具和空库。保留 Node.js 即可独立运行。出现 `merge-required` 时，先按提示合并原有指令。
 
 **减少重复确认。** 在项目根目录新建会话。已知输入、仅需新增本地数据文件时，助手可以用 [start-local 和 finish-local](docs/cli.md#本地另存数据) 完成预检、任务和文件登记、成果信号与结清。两次工具调用仍接受宿主审批，实际弹窗次数取决于运行环境。
 

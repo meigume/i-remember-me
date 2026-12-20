@@ -8,6 +8,7 @@ export function validateShare(s) {
   assert(s && typeof s==='object' && !Array.isArray(s) && s.title && s.summary && s.rule, '公开摘要须有 title、summary、rule')
   for (const [key,value] of Object.entries(s)) {
     assert(key==='title' || Object.hasOwn(titles,key),'非白名单字段')
+    assert(typeof value==='string' && !/(?:姓名|纳税人识别号|联系电话|银行卡号|企业名称|统一社会信用代码|个人邮箱|法定代表人|详细地址|accountnumber|fullname)[为是:=]\S|%2f|%5c|\.(?:zip|7z|rar|parquet|xlsm|sav|dta|csv|xlsx)\b/iu.test(value.normalize('NFKC').replace(/\s/gu,'')),'共享字段疑似包含身份明细或文件引用')
     assert(typeof value==='string' && value.trim() && value.length<=300 &&
       !/[\p{C}\p{Zl}\p{Zp}<>|#@[\]\\/{}*~]|\x60|\d{9}|[a-z0-9_-]{30}|https?:|www\.|(?:^|\s)\S+\.(?:csv|dta|xlsx|json|pdf|py|log)\b|bearer|secret|token|api.?key|github_pat|gh[pousr]_|password|身份证|密码|手机号|密钥|住址/iu.test(value.normalize('NFKC')),
       '共享字段可能包含路径、标记或敏感信息，请人工复核')
@@ -27,6 +28,7 @@ export function pages(rows, risk) {
   const progress=['# 研究进度',''], rules=['# 数据处理规则','']
   const docs={}
   for (const r of publicRows) {
+    assert(!r.localOnly,'仅本地事项禁止导出')
     const s=r.share
     validateShare(s)
     const id=r.id

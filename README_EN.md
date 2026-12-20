@@ -1,12 +1,18 @@
-# Research Memory
+# i remember me
 
-**Switch AI assistants. Pick up where you left off.**
+**A month later, I still remember what I'm an expert in.**
+
+I also remember why three rows were dropped, which date I used, and which table in my paper needs updating if the rule changes.
+
+Research Memory keeps those decisions in your project. **Switch AI assistants. Pick up where you left off.**
+
+**Privacy settings travel with the record.** Set `"localOnly": true` when recording work on sensitive data. Later revisions inherit this restriction across assistants. Create a separate reviewed aggregate for sharing. See [security limits](SECURITY.md).
 
 [Skills, plugins and authors](#who-built-the-workflow) · [DSH Less Thinking integration](#a-short-diagnostic-and-a-full-handoff)
 
 [中文首页与架构图](README.md#核心架构) · [Try it](#try-it) · [Design references and credits](#design-references-and-credits) · [Research skills and plugins](#research-skills-and-plugins) · [Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md) · [Security](SECURITY.md) · [MIT License](LICENSE)
 
-Yesterday Codex counted contracts by signing year. Today you can ask DSH, “Keep the same rules, count by posting year and keep the original table.”
+Last month Codex counted contracts by signing year. A month later, open the same project and ask DSH, “Keep the same rules, count by posting year and keep the original table.”
 
 Research Memory records the rules, file references and links between results in one local project. Assistants that follow the project instructions can check which tables still cite an earlier result. You can also freeze a submission with its registered evidence. The CLI runs offline with Node.js 24.14+ and has no third-party runtime dependencies.
 
@@ -116,7 +122,7 @@ The demo creates a separate folder. It computes three examples from hand-authore
 Choose one starting point in Windows PowerShell. From the extracted source root, run `$tool = (Resolve-Path .).ProviderPath` and `Set-Location ..`. Alternatively, start next to the verified local package and run these two commands.
 
 ```powershell
-npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.5.tgz
+npm.cmd install --prefix ./memory-tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-0.1.0-rc.6.tgz
 $tool = (Resolve-Path ./memory-tools/node_modules/research-memory-cli).ProviderPath
 ```
 

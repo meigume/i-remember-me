@@ -5,6 +5,8 @@ description: Maintain project-local research records, dependencies and reproduci
 
 # Research Memory
 
+Keep row-level data, logs and identifying examples out of prompts and records. Compute locally and show only necessary aggregates. Suppress small groups and inferable complements. For sensitive work set `"localOnly": true` and `"share": null`. Later revisions inherit the restriction. Create a separate aggregate for approved sharing. Never forward source files to search, messaging or model plugins.
+
 For old references, `detail`, `history` and `impact` also accept v1 or ID-000001 for record 1. Use plain numbers for writes, task IDs and edition numbers.
 
 Work in the research project root. For every command below, use the prefix `node .research-memory/tool/bin/research-memory.js` when installed by setup. For manual installations use the project-approved CLI. Follow user permissions. Never initialize, install software, publish or change settings implicitly.
