@@ -4,87 +4,41 @@
 
 I also remember why three rows were dropped, which date I used, and which table in my paper needs updating if the rule changes.
 
-**My research stays on my computer.**
+**One skill, one local folder and an optional private GitHub repository.**
 
-Look up research records offline. Keep raw data on your device. If you want to check progress elsewhere, you can sync reviewed, de-identified summaries to a private GitHub repository you control.
+Use Codex today, DSH tomorrow and a different assistant a month later. Records stay local by default. Your raw data can stay on your computer.
 
-**Switch AI assistants. Pick up where you left off.**
+[中文首页](README.md) · [MIT License](LICENSE) · [Quick start](#try-it) · [Upgrade](docs/release.md#升级已有项目)
 
-Use Codex today, DSH tomorrow and a different assistant a month later. An assistant that can access the same local folder, follow the project instructions and run the CLI can reuse your rules and see where you stopped.
+## Contents
 
-**One skill, one local folder and an optional private GitHub repository.** The `research-memory` skill guides the handoff. The project's `.research-memory/` folder holds the full history. The private repository receives only approved summaries. You still need the local project to resume the full study.
+**Part I · Research memory**
 
-[MIT License](LICENSE) · [Two assistants at work](#when-codex-and-dsh-work-on-the-same-study) · [Privacy and data security](#privacy-and-data-security)
+- Chapter 1 · [How it works](#how-it-works)　The skill, folder and optional repository
+- Chapter 2 · [Available features](#available-features)　Questions the tool can answer
+- Chapter 3 · [Privacy and data security](#privacy-and-data-security)　What stays local
 
-## Privacy and data security
+**Part II · Your first study**
 
-The CLI works without a remote repository. Its sync feature does not upload your raw files, manuscripts or full database. Keeping those files local limits exposure, but it cannot guarantee confidentiality. Cloud models may receive prompt content, plugins may read files, and repository access can change. Compute locally, share only necessary aggregates and review access before syncing.
+- Chapter 4 · [Try it](#try-it)　Run the teaching examples
+- Chapter 5 · [Start a study](#start-a-study)　Install, initialize and verify a handoff
 
-**Privacy settings travel with the record.** Set `"localOnly": true` when recording work on sensitive data. Later revisions inherit this restriction across assistants. Create a separate reviewed aggregate for sharing. See [security limits](SECURITY.md).
+**Part III · Everyday collaboration**
 
-[中文首页](README.md) · [Try it](#try-it) · [Features](#available-features) · [Skills and Mneme](#research-skills-and-plugins) · [DSH Less Thinking](#a-short-diagnostic-and-a-full-handoff) · [OpenViking comparison](#design-references-and-credits) · [Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md)
+- Chapter 6 · [When Codex and DSH work on the same study](#when-codex-and-dsh-work-on-the-same-study)　A real handoff
+- Chapter 7 · [Versions and sharing](#versions-and-sharing)　Revisions, snapshots and sync
+- Chapter 8 · [Research skills and plugins](#research-skills-and-plugins)　Mneme and DSH Less Thinking
 
-Last month Codex counted contracts by signing year. A month later, open the same project and ask DSH, “Keep the same rules, count by posting year and keep the original table.”
+**Part IV · Design and verification**
 
-Research Memory records the rules, file references and links between results in one local project. Assistants that follow the project instructions can check which tables still cite an earlier result. You can also freeze a submission with its registered evidence. The CLI runs offline with Node.js 24.14+ and has no third-party runtime dependencies.
+- Chapter 9 · [Design references and credits](#design-references-and-credits)　Comparison with OpenViking
+- Chapter 10 · [Verification and future work](#verification-and-future-work)　Tests and plans
 
-## Available features
+**Appendix**　[Maintainer workflow](#maintainer-workflow) · [CLI](docs/cli.md) · [License](#license)
 
-| Research question | How to check |
-|---|---|
-| Where did I stop? | Use `handoff` to find relevant results and `detail` to review the evidence. |
-| Who else is editing this? | Register file access with `reserve` and review changes with `refresh`. |
-| What needs recalculating? | Use `diff` to compare revisions and `impact` to trace dependent work. |
-| Which edition did I submit? | Use `history` and `freeze` to preserve a chosen result and its registered sources. |
-| What can I recover? | `backup` saves the database and frozen files. Back up other project files separately. |
-| What can I share? | Mark sensitive work `localOnly` and use `preview` to inspect separately written summaries. |
+## Part I · Research memory
 
-Encrypted backups on another disk, plugin audits and scheduled tasks in our personal setup require separate configuration.
-
-## Research skills and plugins
-
-We developed two skills. **Only [research-memory](skills/research-memory/SKILL.md) ships with this release.** Run `init --assistants` and load the [project instructions](docs/assistants.md). This skill guides daily handoffs, revisions and evidence checks. Our separate `project-memory` skill organizes source material, decisions and procedures into a project structure with a short entry card. You can complete the tutorial without it.
-
-### Recall leads with Mneme
-
-Our main optional DSH plugin is [Mneme by slow-stack](https://github.com/slow-stack/mneme). If it recalls a zero for 乙区, check the saved rule and source in Research Memory before treating that recollection as evidence.
-
-For a DSH web profile, check [upstream compatibility](https://github.com/slow-stack/mneme#安装), run `dsh plugin --profile web add @modusensus/dsh-mneme`, then start `dsh web`. Use the appropriate profile for other setups. Storage is local, but consolidation and summaries may use a configured model. Review the [privacy notes](https://github.com/slow-stack/mneme#隐私承诺) first.
-
-### A short diagnostic and a full handoff
-
-**If you use DSH, start with our companion project [DSH Less Thinking](https://github.com/meigume/dsh-lessthinking).** Try its daily rules in `prompts/RULES.md` first. Check that short troubleshooting stays focused and research still gets a full review. Consider the optional limiter in `plugin/README.md` only if ordinary checks keep repeating.
-
-* **Quick diagnostic** — “QQ 机器人偶尔不回消息，可能是什么原因？” Ask for the key missing detail. Start with one to three checks and stop if they reveal nothing new. Do not create a research record.
-* **Research handoff** — “继续合同研究，沿用签约年去重规则，按公告年另存统计，保留原表并复核合计。” Verify upstream definitions, preserve the first table, recompute totals, save and read back the record. Report any pending sync separately.
-
-The tested [classifier](https://github.com/meigume/dsh-lessthinking) (`plugin/tool-limit.mjs` · `a2e2509`) flagged the first Chinese prompt as a fault and exempted the second. The optional plugin blocks calls after five for qualifying short requests. This test does not measure latency or validate other languages. Report interruptions without bypassing approvals.
-
-**Batch related edits.** After opting into automatic sync, use `--defer-sync` to queue reviewed summaries for 30 minutes from the first edit. Run `sync-due` to check the queue. No scheduler is installed. Manual or daily sync can send the batch earlier.
-
-## When Codex and DSH work on the same study
-
-DSH was comparing two periods when Codex finished checking missing observations. **Before saving, DSH noticed the update, read the findings from Codex and then submitted its analysis.** The researcher never had to relay the findings between chats.
-
-| Time | What happened |
-|---|---|
-| 14:44 | DSH read the existing rules and began its comparison. |
-| 14:52 | Codex saved the results of its missing data checks. |
-| Shortly after | DSH detected an update in the shared records. |
-| Before saving | DSH refreshed and read the new findings. |
-| 15:00 | DSH saved its analysis. |
-| 15:01 | With approval, DSH synced and verified the private repository. |
-| 15:08 | Codex saved another update. All three results remained available separately. |
-
-This anonymized case comes from a real study using the personal edition. In the open-source CLI, `begin` captures the topic's current version. If another assistant updates that topic, `finish` stops the save. The assistant can use `refresh` to review changes and decide whether to repeat any calculations. This check protects research records. Assistants should still use separate working files.
-
-[Review the task and refresh commands](docs/cli.md#任务和检索) · [Set up a shared project](docs/assistants.md)
-
-Use `handoff TOPIC` to read the latest work, evidence, review flags and open tasks. A writable task receives this briefing at `begin`. Before accessing files, assistants can [register planned reads and writes](docs/cli.md#文件读写与版本比较) with `reserve`. Multiple readers can share a file. Conflicting writes stop at registration. External programs can still edit files.
-
-Use `diff NEW_ID` to compare the rules, files and downstream dependencies with the previous record. When both records include a count with the same unit and scope, the report shows the net change. Compare individual keys to establish which observations entered or left.
-
-## How it works
+### How it works
 
 ```mermaid
 flowchart TD
@@ -97,51 +51,38 @@ flowchart TD
 
 One way to organize a research collection is to keep six sections for close reading, literature threads, a knowledge graph, research ideas, active studies and data resources. This is a suggested structure for your own notes. The CLI does not automatically build a literature graph.
 
-## Design references and credits
+The `research-memory` skill guides the handoff. The project's `.research-memory/` folder holds the full history. The private repository receives only approved summaries. You still need the local project to resume the full study.
 
-We borrowed the idea of [reading in layers](https://docs.openviking.ai/en/concepts/context-model) from [OpenViking by volcengine](https://github.com/volcengine/OpenViking). Start with a brief summary, review the overview and open the source when needed. No OpenViking installation is required.
+Research Memory records the rules, file references and links between results in one local project. Assistants that follow the project instructions can check which tables still cite an earlier result. You can also freeze a submission with its registered evidence. The CLI runs offline with Node.js 24.14+ and has no third-party runtime dependencies.
 
-| Question | OpenViking | i remember me |
-|---|---|---|
-| What does it organize? | General agent context, including resources, memories and skills | Research decisions, evidence, results and revisions |
-| How do I find evidence? | Navigate from directory abstracts and overviews to full content | Start with `handoff`, then use `detail` to find the rule and its source |
-| When is it useful? | Building applications that retrieve several types of context | Resuming a local study and checking which results a change affects |
+### Available features
 
-**Our goal is to reduce repeated explanations and keep decisions traceable.** If a newly recorded contract was signed in 2021 but posted in 2022, the 2021 signed count may change while the posted count stays the same. Use `impact` to identify tables that still cite the previous count.
-
-**What gets simpler?** For offline tasks with known inputs and new data outputs, [two calls](docs/cli.md#本地另存数据) cover five bookkeeping steps.
-
-1. `start-local` checks write access, opens the task with a briefing and registers the files.
-2. After you compute, save and verify the new data, `finish-local` records the output signal and saves the revision with its downstream impact.
-
-These counts cover bookkeeping calls. Computation, file verification and host approvals still apply.
-
-## Maintainer workflow
-
-How does a change from a private study reach other researchers? For example, a lookup can now accept `v1` from an old notebook. The lookup logic travels with the release. The notebook and project paths stay on the original computer.
-
-The maintainer runs the following workflow locally. The open-source package provides [research record and version management](docs/cli.md). It does not install the maintainer’s scheduled tasks, private settings or publishing permissions.
-
-| Feature | Who does what |
+| Research question | How to check |
 |---|---|
-| 1. Change detection | At task completion, a script compares fingerprints of tool code and assistant instructions. |
-| 2. Assistant handoff | Codex and DSH share task progress. If one assistant is editing a candidate, the other waits. |
-| 3. Review for reuse | The assistant identifies reusable features and records why personal settings were excluded. |
-| 4. Privacy review and porting | The assistant reimplements reusable logic in an isolated source copy and uses teaching data for tests. |
-| 5. Documentation | The assistant updates both READMEs, release notes and usage examples. |
-| 6. Tests and packaging | Scripts check for sensitive content and unexpected files, test the extracted source, install offline and run the demo. |
-| 7. Release candidate | Once checks pass, one candidate ID ties together the source archive, installer and checksums. |
-| 8. Approval request | The assistant reports changes, exclusions and test results. Public pushes require approval for that candidate. |
-| 9. Batching and deduplication | Deferred changes can carry forward. Each candidate triggers one reminder. |
-| 10. Daily follow-up | A local scheduled task checks for missed changes so Codex can resume unfinished work. |
+| Where did I stop? | Use `handoff` to find relevant results and `detail` to review the evidence. |
+| Who else is editing this? | Register file access with `reserve` and review changes with `refresh`. |
+| What needs recalculating? | Use `diff` to compare revisions and `impact` to trace dependent work. |
+| Which edition did I submit? | Use `history` and `freeze` to preserve a chosen result and its registered sources. |
+| What can I recover? | `backup` saves the database and frozen files. Back up other project files separately. |
+| What can I share? | Mark sensitive work `localOnly` and use `preview` to inspect separately written summaries. |
 
-**Verification** Local checks covered candidate creation, blocking failed builds, offline installation and duplicate reminders. The daily trigger and a full independent DSH port still need live verification. A human reviews the changes alongside the automated privacy scans.
+Encrypted backups on another disk, plugin audits and scheduled tasks in our personal setup require separate configuration.
 
-## Looking up older records
+### Privacy and data security
 
-You can look up a reference from an old notebook using `detail v1` or `detail ID-000001`. Both identify record 1. To find the first edition of a particular item, use `edition TOPIC ITEM 1`.
+**My research stays on my computer.**
 
-## Try it
+Look up research records offline. Keep raw data on your device. If you want to check progress elsewhere, you can sync reviewed, de-identified summaries to a private GitHub repository you control.
+
+The CLI works without a remote repository. Its sync feature does not upload your raw files, manuscripts or full database. Keeping those files local limits exposure, but it cannot guarantee confidentiality. Cloud models may receive prompt content, plugins may read files, and repository access can change. Compute locally, share only necessary aggregates and review access before syncing.
+
+**Privacy settings travel with the record.** Set `"localOnly": true` when recording work on sensitive data. Later revisions inherit this restriction across assistants. Create a separate reviewed aggregate for sharing. See [security limits](SECURITY.md).
+
+[↑ Contents](#contents)
+
+## Part II · Your first study
+
+### Try it
 
 From the extracted source directory, run the following commands.
 
@@ -153,7 +94,7 @@ node --test
 
 The demo creates a separate folder. It computes three examples from hand-authored teaching data. You can inspect the local Markdown index under `.research-memory/views/`. No model or remote account is required.
 
-## Start a study
+### Start a study
 
 Choose one starting point in Windows PowerShell. From the extracted source root, run `$tool = (Resolve-Path .).ProviderPath` and `Set-Location ..`. Alternatively, start next to the verified local package and run these two commands.
 
@@ -186,7 +127,7 @@ node .research-memory/tool/bin/research-memory.js check
 
 For a real project, omit the teaching file. Run `setup` instead of `init --assistants` if you already initialized a database with this CLI. If you see `merge-required`, review and merge the [instructions](adapters/project.md) into your existing project rules before reopening the project.
 
-### Verify a handoff
+#### Verify a handoff
 
 For a local task with known inputs and new data outputs, [start-local and finish-local](docs/cli.md#本地另存数据) combine five bookkeeping steps into two calls. Open the actual project folder first. Both commands retain host review. The number of approval prompts depends on the client and the requested work.
 
@@ -202,7 +143,7 @@ For a local task with known inputs and new data outputs, [start-local and finish
 
 Run `detail 2`, `audit`, `status` and `check` with the same CLI prefix as above. Expect separate definitions, an unchanged first table, no open tasks and zero alerts. The seven-day audit groups completions by assistant. When you run both steps today, look for one completion per assistant or two for a single assistant.
 
-### Quick checks and common questions
+#### Quick checks and common questions
 
 - [ ] A fresh session can explain the source and deduplication rule.
 - [ ] The original and revised tables are separate and match the expected results.
@@ -213,8 +154,39 @@ Run `detail 2`, `audit`, `status` and `check` with the same CLI prefix as above.
 
 **Model costs?** The local demo uses no model. Assistants and plugins may charge separately. **Wrong rule?** Check the evidence, revise the item and review dependent results.
 
+[↑ Contents](#contents)
 
-## Versions and sharing
+## Part III · Everyday collaboration
+
+### When Codex and DSH work on the same study
+
+**Switch AI assistants. Pick up where you left off.**
+
+Last month Codex counted contracts by signing year. A month later, open the same project and ask DSH, “Keep the same rules, count by posting year and keep the original table.”
+
+The new assistant needs access to the same local project and must be able to follow its instructions and run the CLI.
+
+DSH was comparing two periods when Codex finished checking missing observations. **Before saving, DSH noticed the update, read the findings from Codex and then submitted its analysis.** The researcher never had to relay the findings between chats.
+
+| Time | What happened |
+|---|---|
+| 14:44 | DSH read the existing rules and began its comparison. |
+| 14:52 | Codex saved the results of its missing data checks. |
+| Shortly after | DSH detected an update in the shared records. |
+| Before saving | DSH refreshed and read the new findings. |
+| 15:00 | DSH saved its analysis. |
+| 15:01 | With approval, DSH synced and verified the private repository. |
+| 15:08 | Codex saved another update. All three results remained available separately. |
+
+This anonymized case comes from a real study using the personal edition. In the open-source CLI, `begin` captures the topic's current version. If another assistant updates that topic, `finish` stops the save. The assistant can use `refresh` to review changes and decide whether to repeat any calculations. This check protects research records. Assistants should still use separate working files.
+
+[Review the task and refresh commands](docs/cli.md#任务和检索) · [Set up a shared project](docs/assistants.md)
+
+Use `handoff TOPIC` to read the latest work, evidence, review flags and open tasks. A writable task receives this briefing at `begin`. Before accessing files, assistants can [register planned reads and writes](docs/cli.md#文件读写与版本比较) with `reserve`. Multiple readers can share a file. Conflicting writes stop at registration. External programs can still edit files.
+
+Use `diff NEW_ID` to compare the rules, files and downstream dependencies with the previous record. When both records include a count with the same unit and scope, the report shows the net change. Compare individual keys to establish which observations entered or left.
+
+### Versions and sharing
 
 Each item in a topic starts at edition 1. Use `edition TOPIC ITEM NUMBER` to retrieve earlier work. Keep the numeric record IDs in `previous` and `depends` for provenance. Run `impact ID` to inspect references and downstream results. Assign immutable labels with `tag`. Use `freeze` to preserve the registered files and records together. Backups include frozen evidence but exclude ordinary working files. Protect the database and backup directory like the original research data.
 
@@ -222,10 +194,87 @@ You can register a project locally with `register StudyA` and look it up from an
 
 The optional [assistant skill](skills/research-memory/SKILL.md) relies on actual CLI calls. Audit signals cover only instrumented writes. GitHub support is experimental, disabled by default and restricted to initialized private repositories. Review every shared field before enabling sync. This release candidate ships Chinese CLI messages and documentation. See [release notes](docs/release.md) for test coverage and limitations.
 
-## Verification and future work
+#### Looking up older records
+
+You can look up a reference from an old notebook using `detail v1` or `detail ID-000001`. Both identify record 1. To find the first edition of a particular item, use `edition TOPIC ITEM 1`.
+
+**Batch related edits.** After opting into automatic sync, use `--defer-sync` to queue reviewed summaries for 30 minutes from the first edit. Run `sync-due` to check the queue. No scheduler is installed. Manual or daily sync can send the batch earlier.
+
+### Research skills and plugins
+
+We developed two skills. **Only [research-memory](skills/research-memory/SKILL.md) ships with this release.** Run `init --assistants` and load the [project instructions](docs/assistants.md). This skill guides daily handoffs, revisions and evidence checks. Our separate `project-memory` skill organizes source material, decisions and procedures into a project structure with a short entry card. You can complete the tutorial without it.
+
+#### Recall leads with Mneme
+
+Our main optional DSH plugin is [Mneme by slow-stack](https://github.com/slow-stack/mneme). If it recalls a zero for 乙区, check the saved rule and source in Research Memory before treating that recollection as evidence.
+
+For a DSH web profile, check [upstream compatibility](https://github.com/slow-stack/mneme#安装), run `dsh plugin --profile web add @modusensus/dsh-mneme`, then start `dsh web`. Use the appropriate profile for other setups. Storage is local, but consolidation and summaries may use a configured model. Review the [privacy notes](https://github.com/slow-stack/mneme#隐私承诺) first.
+
+#### A short diagnostic and a full handoff
+
+**If you use DSH, start with our companion project [DSH Less Thinking](https://github.com/meigume/dsh-lessthinking).** Try its daily rules in `prompts/RULES.md` first. Check that short troubleshooting stays focused and research still gets a full review. Consider the optional limiter in `plugin/README.md` only if ordinary checks keep repeating.
+
+* **Quick diagnostic** — “QQ 机器人偶尔不回消息，可能是什么原因？” Ask for the key missing detail. Start with one to three checks and stop if they reveal nothing new. Do not create a research record.
+* **Research handoff** — “继续合同研究，沿用签约年去重规则，按公告年另存统计，保留原表并复核合计。” Verify upstream definitions, preserve the first table, recompute totals, save and read back the record. Report any pending sync separately.
+
+The tested [classifier](https://github.com/meigume/dsh-lessthinking) (`plugin/tool-limit.mjs` · `a2e2509`) flagged the first Chinese prompt as a fault and exempted the second. The optional plugin blocks calls after five for qualifying short requests. This test does not measure latency or validate other languages. Report interruptions without bypassing approvals.
+
+[↑ Contents](#contents)
+
+## Part IV · Design and verification
+
+### Design references and credits
+
+We borrowed the idea of [reading in layers](https://docs.openviking.ai/en/concepts/context-model) from [OpenViking by volcengine](https://github.com/volcengine/OpenViking). Start with a brief summary, review the overview and open the source when needed. No OpenViking installation is required.
+
+| Question | OpenViking | i remember me |
+|---|---|---|
+| What does it organize? | General agent context, including resources, memories and skills | Research decisions, evidence, results and revisions |
+| How do I find evidence? | Navigate from directory abstracts and overviews to full content | Start with `handoff`, then use `detail` to find the rule and its source |
+| When is it useful? | Building applications that retrieve several types of context | Resuming a local study and checking which results a change affects |
+
+**Our goal is to reduce repeated explanations and keep decisions traceable.** If a newly recorded contract was signed in 2021 but posted in 2022, the 2021 signed count may change while the posted count stays the same. Use `impact` to identify tables that still cite the previous count.
+
+**What gets simpler?** For offline tasks with known inputs and new data outputs, [two calls](docs/cli.md#本地另存数据) cover five bookkeeping steps.
+
+1. `start-local` checks write access, opens the task with a briefing and registers the files.
+2. After you compute, save and verify the new data, `finish-local` records the output signal and saves the revision with its downstream impact.
+
+These counts cover bookkeeping calls. Computation, file verification and host approvals still apply.
+
+### Verification and future work
 
 Release 0.1.0-rc.6 passed 18 automated tests and CI on Windows, macOS and Linux. The downloaded package installed offline. Both demos ran without alerts. The personal workflow example above is one observed handoff. Test your own model, permissions and plugins separately.
 
 Possible next steps include more assistant setup examples, a dependency graph and simpler recovery checks. No release dates are promised. See the [maintainer workflow](#maintainer-workflow) and [contributing guide](CONTRIBUTING.md). When citing the software, include Research Memory contributors, *i remember me*, the version used and a link to its release.
 
+[↑ Contents](#contents)
+
+## Appendix · Maintenance and license
+
+### Maintainer workflow
+
+How does a change from a private study reach other researchers? For example, a lookup can now accept `v1` from an old notebook. The lookup logic travels with the release. The notebook and project paths stay on the original computer.
+
+The maintainer runs the following workflow locally. The open-source package provides [research record and version management](docs/cli.md). It does not install the maintainer’s scheduled tasks, private settings or publishing permissions.
+
+| Feature | Who does what |
+|---|---|
+| 1. Change detection | At task completion, a script compares fingerprints of tool code and assistant instructions. |
+| 2. Assistant handoff | Codex and DSH share task progress. If one assistant is editing a candidate, the other waits. |
+| 3. Review for reuse | The assistant identifies reusable features and records why personal settings were excluded. |
+| 4. Privacy review and porting | The assistant reimplements reusable logic in an isolated source copy and uses teaching data for tests. |
+| 5. Documentation | The assistant updates both READMEs, release notes and usage examples. |
+| 6. Tests and packaging | Scripts check for sensitive content and unexpected files, test the extracted source, install offline and run the demo. |
+| 7. Release candidate | Once checks pass, one candidate ID ties together the source archive, installer and checksums. |
+| 8. Approval request | The assistant reports changes, exclusions and test results. Public pushes require approval for that candidate. |
+| 9. Batching and deduplication | Deferred changes can carry forward. Each candidate triggers one reminder. |
+| 10. Daily follow-up | A local scheduled task checks for missed changes so Codex can resume unfinished work. |
+
+**Verification** Local checks covered candidate creation, blocking failed builds, offline installation and duplicate reminders. The daily trigger and a full independent DSH port still need live verification. A human reviews the changes alongside the automated privacy scans.
+
+### License
+
 [MIT License](LICENSE)
+
+[↑ Contents](#contents)
