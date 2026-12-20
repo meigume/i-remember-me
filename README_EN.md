@@ -4,7 +4,21 @@
 
 I also remember why three rows were dropped, which date I used, and which table in my paper needs updating if the rule changes.
 
-Research Memory keeps those decisions in your project. **Switch AI assistants. Pick up where you left off.**
+**My research stays on my computer.**
+
+Look up research records offline. Keep raw data on your device. If you want to check progress elsewhere, you can sync reviewed, de-identified summaries to a private GitHub repository you control.
+
+**Switch AI assistants. Pick up where you left off.**
+
+Use Codex today, DSH tomorrow and a different assistant a month later. An assistant that can access the same local folder, follow the project instructions and run the CLI can reuse your rules and see where you stopped.
+
+**One skill, one local folder and an optional private GitHub repository.** The `research-memory` skill guides the handoff. The project's `.research-memory/` folder holds the full history. The private repository receives only approved summaries. You still need the local project to resume the full study.
+
+[MIT License](LICENSE) · [Two assistants at work](#when-codex-and-dsh-work-on-the-same-study) · [Privacy and data security](#privacy-and-data-security)
+
+## Privacy and data security
+
+The CLI works without a remote repository. Its sync feature does not upload your raw files, manuscripts or full database. Keeping those files local limits exposure, but it cannot guarantee confidentiality. Cloud models may receive prompt content, plugins may read files, and repository access can change. Compute locally, share only necessary aggregates and review access before syncing.
 
 **Privacy settings travel with the record.** Set `"localOnly": true` when recording work on sensitive data. Later revisions inherit this restriction across assistants. Create a separate reviewed aggregate for sharing. See [security limits](SECURITY.md).
 
@@ -45,13 +59,15 @@ The tested [classifier](https://github.com/meigume/dsh-lessthinking) (`plugin/to
 
 DSH was comparing two periods when Codex finished checking missing observations. **Before saving, DSH noticed the update, read the findings from Codex and then submitted its analysis.** The researcher never had to relay the findings between chats.
 
-| Time since DSH started | What happened |
+| Time | What happened |
 |---|---|
-| Start | DSH read the existing rules and began its comparison while Codex investigated missing observations. |
-| About 8 minutes | Codex saved its findings. |
-| Before DSH submitted | DSH checked the task status, found its starting version was out of date and reviewed the new record. |
-| About 16 minutes | The researcher approved the sync. DSH saved its analysis and verified the progress, rules and detailed entry in a private GitHub repository. |
-| About 24 minutes | Codex saved a follow-up data update. All three results remained available separately. |
+| 14:44 | DSH read the existing rules and began its comparison. |
+| 14:52 | Codex saved the results of its missing data checks. |
+| Shortly after | DSH detected an update in the shared records. |
+| Before saving | DSH refreshed and read the new findings. |
+| 15:00 | DSH saved its analysis. |
+| 15:01 | With approval, DSH synced and verified the private repository. |
+| 15:08 | Codex saved another update. All three results remained available separately. |
 
 This anonymized case comes from a real study using the personal edition. In the open-source CLI, `begin` captures the topic's current version. If another assistant updates that topic, `finish` stops the save. The assistant can use `refresh` to review changes and decide whether to repeat any calculations. This check protects research records. Assistants should still use separate working files.
 
@@ -60,6 +76,19 @@ This anonymized case comes from a real study using the personal edition. In the 
 Use `handoff TOPIC` to read the latest work, evidence, review flags and open tasks. A writable task receives this briefing at `begin`. Before accessing files, assistants can [register planned reads and writes](docs/cli.md#文件读写与版本比较) with `reserve`. Multiple readers can share a file. Conflicting writes stop at registration. External programs can still edit files.
 
 Use `diff NEW_ID` to compare the rules, files and downstream dependencies with the previous record. When both records include a count with the same unit and scope, the report shows the net change. Compare individual keys to establish which observations entered or left.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["Codex, DSH or another compatible assistant"] --> S["research-memory skill"]
+    S --> T["Project CLI"]
+    T --> L["Local folder · rules, history, evidence and dependencies"]
+    L --> P["Separately written and reviewed summaries"]
+    P -.-> G["Optional private GitHub repository"]
+```
+
+One way to organize a research collection is to keep six sections for close reading, literature threads, a knowledge graph, research ideas, active studies and data resources. This is a suggested structure for your own notes. The CLI does not automatically build a literature graph.
 
 ## Design references and credits
 
