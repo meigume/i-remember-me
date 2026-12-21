@@ -20,7 +20,7 @@ export function libraryPages(rows,risk){
   const readings=new Map(groups.get('论文精读').map(r=>[r.id,r]))
   const graph=['```mermaid','flowchart LR']
   for(const r of readings.values()){
-    graph.push('    p'+r.id+'(("'+r.item+'"))')
+    graph.push('    p'+r.id+'(("'+r.item.replace(/[^\p{L}\p{N} ._-]/gu,' ')+'"))')
     graph.push('    click p'+r.id+' href "../../items/v'+r.id+'.md"')
   }
   // 仅在两篇当前论文、关系说明和依据均有效时画无向边，避免暗示因果方向。
@@ -28,7 +28,7 @@ export function libraryPages(rows,risk){
     if(!r.tags.includes('已核关系')||!r.rule||risk.has(r.id)||r.depends.length!==2)continue
     const [a,b]=r.depends
     if(!readings.has(a)||!readings.has(b)||risk.has(a)||risk.has(b))continue
-    graph.push('    p'+a+' ---|"'+r.item+'"| p'+b)
+    graph.push('    p'+a+' ---|"'+r.item.replace(/[^\p{L}\p{N} ._-]/gu,' ')+'"| p'+b)
     groups.get('论文知识图谱').push(r)
   }
   graph.push('```')

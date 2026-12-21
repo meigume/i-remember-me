@@ -5,6 +5,12 @@ import assert from 'node:assert/strict'
 
 export const home = '.research-memory'
 export const root = process.cwd()
+export let hub
+export function useHub(config){hub=config}
+export function libraryFile(name=''){
+  if(!hub)return local(name?'library/'+name:'library')
+  return name?local(name,false,hub.library):hub.library
+}
 export const hash = text => createHash('sha256').update(text).digest('hex')
 export const json = value => JSON.stringify(value, null, 2) + '\n'
 export const safeName = name => {
@@ -14,11 +20,11 @@ export const safeName = name => {
 }
 
 // 所有路径相对项目根。不能通过路径拼接、链接、设备名或隐藏目录越界。
-export function local(relative, internal = false) {
+export function local(relative, internal = false, base=root) {
   assert(typeof relative === 'string' && relative.length <= 500 && !/[<>:"\\|?*\p{C}]/u.test(relative), '请使用项目内相对路径和正斜线')
   const parts = relative.split('/')
   assert(internal ? parts[0] === home : !parts[0].startsWith('.'), '目录范围不允许')
-  let file = root
+  let file = base
   for (const [i, part] of parts.entries()) {
     if (!internal || i > 0) {
       assert(part && !part.startsWith('.') && !/[. ]$/.test(part) &&
@@ -31,17 +37,18 @@ export function local(relative, internal = false) {
   return file
 }
 
-export const inside = name => local(home + '/' + name, true)
-export function evidence(relative) {
+export const inside = name => hub?local(name,false,hub.memory):local(home + '/' + name, true)
+export function evidence(relative,base=root) {
   assert(!/(^|\/)(node_modules|credentials?|secrets?|vault|id_rsa|passwords?)([./]|$)/i.test(relative)
     && /\.(csv|tsv|xlsx?|dta|sav|parquet|feather|rds|md|tex|txt|json|do|r|py|[cm]?js|sql|pdf|rtf|docx|png|svg)$/i.test(relative), '来源文件名或类型不受支持，请核对 files 中的名称和后缀')
-  const file = local(relative)
+  if(hub)assert(path.isAbsolute(base)&&path.relative(fs.realpathSync(base),base)==='','来源目录已变动')
+  const file = local(relative,false,base)
   const before = fs.statSync(file, { bigint: true })
   assert(before.isFile(), '来源必须是普通文件')
   const sha = digestFile(file)
   const after = fs.statSync(file, { bigint: true })
   assert(before.size === after.size && before.mtimeNs === after.mtimeNs && before.ino === after.ino, '核对期间来源已改变')
-  return { path: relative, bytes: String(before.size), sha }
+  return { path: relative, bytes: String(before.size), sha,...(hub?{workspace:base}:{}) }
 }
 
 export function digestFile(file) {
@@ -75,13 +82,14 @@ export function problems(records) {
   for (const r of records.slice().sort((a,b) => a.id-b.id)) {
     const reasons = []
     for (const f of r.files) {
-      if (!seen.has(f.path)) {
-        try { seen.set(f.path, evidence(f.path).sha) }
+      const key=JSON.stringify([f.workspace,f.path])
+      if (!seen.has(key)) {
+        try { seen.set(key, evidence(f.path,f.workspace).sha) }
         catch (err) {
-          seen.set(f.path, err.code === 'ENOENT' ? 'missing' : 'unavailable')
+          seen.set(key, err.code === 'ENOENT' ? 'missing' : 'unavailable')
         }
       }
-      const now = seen.get(f.path)
+      const now = seen.get(key)
       if (now !== f.sha) reasons.push({ file: f.path, issue: now.length === 64 ? 'changed' : now })
     }
     for (const id of r.depends) {

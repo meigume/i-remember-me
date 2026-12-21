@@ -2,115 +2,993 @@
 
 **A month later, I still remember what I’m an expert in.**
 
-I also remember why three rows disappeared from a table and which results to rerun when a definition changes.
+I remember why three rows disappeared, which year I used and which table to rerun when the definition changes.
 
-Read a paper with Codex today. Develop an idea with DSH tomorrow. Next month, another assistant that can read the project instructions and run local tools can pick up the same rules and progress.
+**Two skills, two local folders and one private GitHub repository. Let Codex and DSH record, organize, update and resume your research together.**
 
-[Download v0.2.0 ZIP](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/research-memory-0.2.0-source.zip) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v0.2.0/SHA256SUMS-0.2.0.txt) · [Release and offline package](https://github.com/meigume/i-remember-me/releases/tag/v0.2.0) · [中文](README.md)
+Codex today, DSH tomorrow, another compatible assistant next month. Your research memory stays with you.
 
-**Contents**　[1. Storage](#1-storage) · [2. Workflow](#2-workflow) · [3. Handoffs](#3-handoffs) · [4. Privacy](#4-privacy) · [5. Getting started](#5-getting-started) · [6. Inspiration and license](#6-inspiration-and-license)
+> **v1.0.0 stable** · Start offline. Private sync is optional. Codex and DSH completed a handoff in an isolated teaching workspace. This guide includes design goals. See chapter 28 for verified scope.
 
-## 1. Storage
+[中文](README.md) · [Install](#2-getting-started) · [Status](#28-verification-and-limits) · [MIT](LICENSE)
 
-**The current v0.2.0 download** includes the [research-memory](skills/research-memory/SKILL.md) skill. Start with one project folder. A private GitHub repository is optional.
+**Contents**
 
-| Location | Contents | Purpose |
-|---|---|---|
-| Local shared memory `.research-memory` | Decisions, rules, sources, revisions and dependencies | Resume work and check what a change affects |
-| Local library `.research-memory/views/library` | Six sections generated from records | Browse notes and progress |
-| Optional private GitHub repository | Approved summaries and commit history | Review across devices or with collaborators |
+[1 Overview](#1-overview) 01–05　·　[2 Getting started](#2-getting-started) 06–10　·　[3 Research workflow](#3-research-workflow) 11–15　·　[4 Long term maintenance](#4-long-term-maintenance) 16–19　·　[5 Privacy and security](#5-privacy-and-security) 20–23　·　[6 Design and development](#6-design-and-development) 24–29
 
-**The next version is in testing.** It pairs `project-memory` for organizing ideas with `research-memory` for records and handoffs. It keeps full records in `.research-memory` and adds a separate `library` folder for reviewing sanitized summaries before syncing. These changes are not in the current download.
+## 1 Overview
 
-## 2. Workflow
+### 1 Why this exists
 
-Record a paper’s evidence and limitations, link a hypothesis to it, then document sample selection and deduplication. When a rule changes, follow the links to the tables that need review.
+We use this system in our daily research and want to share it with other researchers.
+
+Daily work uses the personal edition. The common core is being evaluated separately. A study can take months. The next assistant needs the reasons for earlier choices, evidence and an actionable next step.
+
+### 2 Two skills and two folders
+
+| Material | Shared memory | Local library |
+| --- | --- | --- |
+| Complete records | ✅ | ❌ |
+| Sources and paths | ✅ | ❌ |
+| History and dependencies | ✅ | ❌ |
+| Handoffs | ✅ | ❌ |
+| Processing rules | Full | Sanitized |
+| Progress | Full | Sanitized |
+| Reading notes | ✅ | ✅ |
+| Literature and graph | ✅ | ✅ |
+| Ideas | ✅ | ✅ |
+| Raw microdata | ❌ | ❌ |
+
+All projects share these folders. Originals stay in their existing locations. The library receives approved summaries. Only the subset cleared for upload can reach GitHub.
+
+### 3 How it works
 
 ```mermaid
 flowchart TD
-    A["Research question"] --> B["Codex or DSH reads earlier rules"]
-    B --> C["Record findings, evidence and dependencies"]
-    C --> D["Local shared memory"]
-    D --> E["Six-section library"]
-    D -->|"Resume later"| B
-    D -->|"Approved summaries only, with permission"| F["Private GitHub repository"]
+    A["Researcher"]
+    B["Codex"]
+    C["DSH"]
+    D["Compatible assistants"]
+    E["research-memory"]
+    F["project-memory"]
+    G["Shared memory · SQLite and Markdown"]
+    H["Six-section library"]
+    I["Private GitHub repository"]
+    J["Existing research folders"]
+    A --> B
+    A --> C
+    A --> D
+    B --> F
+    C --> F
+    D --> F
+    F <--> E
+    E <--> G
+    E --> H
+    H --> I
+    E <--> J
 ```
 
-[Library template](templates/library/README.md) · Knowledge graph · Close reading · Literature connections · Ideas · Projects · Data resources
+The three layers handle tasks, manage records and store research. Chapter 15 explains synchronization limits.
 
-![From reading notes to a project using teaching data](docs/demo/library.gif)
+### 4 How the skills work together
 
-## 3. Handoffs
+[research-memory](skills/research-memory/SKILL.md) records decisions. [project-memory](skills/project-memory/SKILL.md) organizes their context.
 
-**What happens when two assistants work on the same project?** This timeline comes from a real collaboration with identifying details removed.
+| Function | `research-memory` | `project-memory` |
+| --- | --- | --- |
+| Shared memory | ✅ | ❌ |
+| Locate active project | ✅ | Assists |
+| Processing rules | ✅ | Assists |
+| History and dependencies | ✅ | ❌ |
+| Detect concurrent edits | ✅ | ❌ |
+| Redaction and sync | ✅ | ❌ |
+| Reading notes | Assists | ✅ |
+| Research ideas | Assists | ✅ |
+| Literature links | Assists | ✅ |
+| Project structure | Assists | ✅ |
+| Select durable findings | Assists | ✅ |
 
-| Time | Event |
-|---|---|
-| 14:44 | DSH read the rules and started comparing periods. |
-| 14:52 | Codex saved a check of missing records. |
-| Before saving | DSH noticed the change, refreshed and read the new findings. |
-| 15:00 | DSH saved its analysis alongside the earlier check. |
-| 15:01 | With approval, DSH synced and verified the private records. |
+### 5 A real handoff
 
-In a separate desktop trial of the candidate, the user supplied only a study name and question. DSH located the study from another directory and reused the 15-minute threshold. The two groups averaged 5 and 2 trials per month, a ratio of 2.5. Budget differences could explain the association.
+Two assistants worked on one study in the personal edition. Identifying details have been removed.
 
-No path clarification was needed. Writing outside the workspace required three approvals. Shared memory was updated, the separate summary folder was unchanged, and nothing was pushed.
+| Time | What happened |
+| --- | --- |
+| 14:44 | DSH opened a task and read shared memory |
+| 14:52 | Codex finished a quality check |
+| Next | DSH detected a change |
+| Next | DSH refreshed and read the new work |
+| 15:00 | DSH saved its findings |
+| 15:01 | DSH synced the private repository |
+| 15:08 | Codex completed another update |
 
-## 4. Privacy
+![Teaching handoff](docs/demo/handoff.gif)
 
-| Material | Local | Your private repository | This public repository |
-|---|---|---|---|
-| Raw microdata, sensitive details, unpublished papers | Original files | No automatic upload | Not collected |
-| Full records, paths, internal notes | Shared memory | No automatic sync | Not collected |
-| Approved summaries of notes, progress and rules | Preview | Sync with permission | Not collected |
-| Tools, templates and fictional examples | After download | No sync needed | Public |
+The animation uses [legacy CLI examples](examples/handoff.js), fictional data and assistant labels. In a separate desktop test, DSH found the project and reused a 15-minute threshold. The groups averaged 5 and 2 trials per month, a ratio of 2.5. Three approvals later, memory was saved but the summary was missing. The new CLI checks requested summaries.
 
-The record tool runs offline. Cloud assistants, plugins and manual Git commits can still transmit data. Process sensitive rows locally and share only necessary aggregates. Keep a separate backup. [Security guidance](SECURITY.md)
+## 2 Getting started
 
-## 5. Getting started
+### 6 Ask an assistant to install
 
-### Ask an assistant
+> Install i remember me from this README. Explain the two folders, ask where to put them and the skills, check existing settings and stop on conflicts. Verify offline first, then tailor it to my research. Do not connect a remote without approval.
 
-Open an empty folder and send the release link above with this request.
+Download the package and checksum list from the same release. Verify SHA256 before installation.
 
-> Install i remember me v0.2.0. Check for Node.js 24.14 or newer, download the source ZIP and checksum list, and stop if the hash differs. Extract the archive, create my-study beside it and run init --library --assistants there using bin/research-memory.js from the archive. Verify status and the six sections. Do not overwrite files, change global settings or connect a remote.
+[Source ZIP v1.0.0](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/research-memory-1.0.0-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/research-memory-cli-1.0.0.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/SHA256SUMS-1.0.0.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.0.0) · [中文](README.md)
 
-### Install manually
+### 7 Installation and manual setup
 
-Install [Node.js](https://nodejs.org/en/download) 24.14 or later. Download the ZIP and checksums into an empty folder. Open Windows PowerShell there.
+<details>
+<summary>Show details and examples</summary>
+
+```mermaid
+flowchart TD
+    A["Give AI the project link"]
+    B["Check environment"]
+    C["Choose folders"]
+    D["Create memory"]
+    E["Create library"]
+    F["Install both skills"]
+    G["Enable private sync?"]
+    H["Create or bind with approval"]
+    I["Stay local"]
+    J["Configure and verify"]
+    K["Start research"]
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+    D --> F
+    E --> F
+    F --> G
+    G --> H
+    G --> I
+    H --> J
+    I --> J
+    J --> K
+```
+
+Install [Node.js](https://nodejs.org/en/download) 24.14 or newer. Place the ZIP and checksum list in an empty folder. Use Windows PowerShell.
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-0.2.0-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-0.2.0.txt
+Get-FileHash ./research-memory-1.0.0-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.0.txt
 ```
 
-Continue only if the ZIP hash matches the corresponding line. For existing projects, see the [upgrade guide](docs/release.md).
+Continue only if the matching hash agrees. This example creates two new folders in your home. Replace the last path with an existing global skills folder recognized by your client. Repeat that line for each distinct skills directory.
 
 ```powershell
-Expand-Archive ./research-memory-0.2.0-source.zip ./tools
-node ./tools/examples/library/demo.js
-New-Item -ItemType Directory my-study -ErrorAction Stop | ForEach-Object {
-    Set-Location -LiteralPath $_.FullName
-    node ../tools/bin/research-memory.js init --library --assistants
-    node .research-memory/tool/bin/research-memory.js status
-}
+Expand-Archive ./research-memory-1.0.0-source.zip ./tools -ErrorAction Stop
+node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
+if ($LASTEXITCODE) { throw "Install stopped" }
+$cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json
+node $cfg.cli hub status
+node $cfg.cli hub skills "$HOME/.agents/skills"
 ```
 
-The demo runs separately. Look for `current: 0` and an empty `open` list. Open `.research-memory/views/library/README.md` to see the six sections. Generated pages use Chinese labels.
+Review skill conflicts manually. Follow [assistant setup](docs/assistants.md) in a fresh session. Check for both skills, current 0 and two distinct entries. Only with approval initialize a private repository and follow the [sync guide](docs/cli.md).
 
-### Try a handoff
+| Location | Example |
+| --- | --- |
+| Shared memory | ResearchMemory |
+| Local library | ResearchLibrary |
+| Original projects | Existing disks and folders |
+| Private repository | Choose your own |
 
-Open **my-study** in Codex. Check that it reads `AGENTS.md` and ask it the following.
+| Setting | Use |
+| --- | --- |
+| Memory location | Find full records |
+| Library | Find summaries |
+| Remote | Verify destination |
+| Registry | Resolve project folders |
+| Preferences | Read preferences |
+| Privacy | Restrict sharing |
+| Sync | Schedule batches |
+| Backups | Restore history |
+| Versions | Review upgrades |
 
-> Record a hypothesis that faster searches might lead teams to run more trials. Note what evidence is missing. Keep it local.
+Configuration holds storage locations and restricted topics. SQLite holds project mappings and remote state. Backups live under memory by default.
 
-Open the same project in a fresh DSH session. Ask “What was the hypothesis and what evidence is missing?” Compare the answer with `.research-memory/views/README.md`.
+```mermaid
+flowchart TD
+    A["Open any folder"]
+    B["Read skills"]
+    C["Read config"]
+    D["Find memory"]
+    E["Find library"]
+    F["Look up project"]
+    G["Unique"]
+    H["Ambiguous or unavailable"]
+    I["Missing"]
+    J["Resume"]
+    K["Ask user"]
+    L["Check for new work"]
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+    C --> F
+    F --> G
+    F --> H
+    F --> I
+    G --> J
+    H --> K
+    I --> L
+```
 
-[Assistant setup](docs/assistants.md) · [Private sync and commands](docs/cli.md) · [Other installation methods](docs/release.md)
+</details>
 
-## 6. Inspiration and license
+### 8 Make it your own
 
-[OpenViking](https://github.com/volcengine/OpenViking) inspired the layered reading approach. Start with an index and open evidence as needed. No separate memory server is required.
+<details>
+<summary>Show details and examples</summary>
+
+Use the defaults or ask the assistant to walk through one question at a time. Put rules in preferences.md under memory, outside program code.
+
+| Question | Customize |
+| --- | --- |
+| Field of research? | Record templates |
+| Reading habits? | Reading format |
+| How do you capture ideas? | Idea management |
+| Typical data workflows? | Data records |
+| Project habits? | Folders and progress |
+| Standing rules? | Assistant instructions |
+| What must stay offline? | Privacy limits |
+
+</details>
+
+### 9 Bring in existing work
+
+<details>
+<summary>Show details and examples</summary>
+
+**Check confidentiality, rights and compliance before import.** Exclude restricted or unauthorized material. Local storage does not mean local inference. Plugins, cloud models and manual operations can expose data. The following intake design requires manual review today.
+
+| Source | Assisted review |
+| --- | --- |
+| Word and PDF | Questions and findings |
+| Stata, Python, R | Variables and rules |
+| Excel, CSV, DTA | Fields and samples |
+| Markdown, Obsidian | Ideas and evidence |
+| Zotero | Metadata and notes |
+| Prior chats | Decisions and tasks |
+| Existing repositories | Structure and history |
+
+```mermaid
+flowchart TD
+    A["Choose scope"]
+    B["Inspect read-only"]
+    C["Identify material"]
+    D["Review allowed history"]
+    E["Cross-check"]
+    F["Conflicts"]
+    G["Resolve"]
+    H["Draft"]
+    I["Approve"]
+    J["Memory"]
+    K["Library"]
+    L["Authorized sync"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    E --> H
+    H --> I
+    I --> J
+    I --> K
+    K --> L
+```
+
+</details>
+
+### 10 First handoff
+
+In a study folder, ask Codex to record a hypothesis about search time and trial counts with budget as a confounder, locally only. In a new DSH session ask what evidence is missing. Compare with views/README.md in memory.
+
+To update both folders, explicitly allow a sanitized local summary without pushing. Verify delivery.summary, check and status.
+
+## 3 Research workflow
+
+### 11 The six-section library
+
+| Section | Contents | Maintenance |
+| --- | --- | --- |
+| Graph | Connections | Verified edges |
+| Reading | Questions, methods, limits | Notes and index |
+| Literature | Debates and gaps | Add evidence |
+| Ideas | Hypotheses | Link readings |
+| Projects | Design and progress | Update records |
+| Data | Sources and rules | Trace inputs |
+
+```mermaid
+flowchart TD
+    A["Reading"]
+    B["Literature"]
+    C["Graph"]
+    D["Ideas"]
+    E["Projects"]
+    F["Data"]
+    A --> B
+    A --> C
+    B --> D
+    C --> D
+    D --> E
+    E <--> F
+    E --> D
+    D --> A
+```
+
+[Browse the template](templates/library/README.md) · Only verified literature connections enter the graph.
+
+### 12 From idea to paper
+
+<details>
+<summary>Show details and examples</summary>
+
+```mermaid
+flowchart TD
+    A["Question"]
+    B["Idea"]
+    C["Reading"]
+    D["Evidence"]
+    E["Project"]
+    F["Data"]
+    G["Analysis"]
+    H["Writing"]
+    I["Archive"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    G --> D
+    F --> E
+    I --> B
+```
+
+Record ideas first. Link literature and data as the study matures. Discussions alone need no new project.
+
+</details>
+
+### 13 Automatic maintenance
+
+<details>
+<summary>Show details and examples</summary>
+
+**Focus on the question. Let AI keep track of how the work unfolded.**
+
+| Stage | Intended assistant action |
+| --- | --- |
+| New session | Locate project |
+| Task intake | Read decisions |
+| Before processing | Check inputs |
+| During work | Check concurrent changes |
+| Correction | Trace impact |
+| Completion | Save findings |
+| Before delivery | Check both folders |
+| After delivery | Sync as authorized |
+| Resume | Review changes |
+
+```mermaid
+flowchart TD
+    A["Task"]
+    B["Locate"]
+    C["Read rules"]
+    D["Check history"]
+    E["Research"]
+    F["Refresh"]
+    G["Conflict"]
+    H["Ask"]
+    I["Save"]
+    J["Memory"]
+    K["Library"]
+    L["Verify"]
+    M["Sync"]
+    N["Deliver"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> E
+    F --> I
+    I --> J
+    I --> K
+    J --> L
+    K --> L
+    L --> M
+    M --> N
+```
+
+</details>
+
+### 14 Working with several assistants
+
+<details>
+<summary>Show details and examples</summary>
+
+| Scenario | Design |
+| --- | --- |
+| Concurrent reads | Allow reads |
+| Separate projects | Work independently |
+| Separate findings | Refresh and save |
+| Changed rule | Recheck |
+| Concurrent writes | Block conflicting reservations |
+| Handoff | Read updates |
+| Conflicting findings | Keep both and ask |
+| Interruption | Keep open tasks |
+
+```mermaid
+flowchart TD
+    A["Researcher"]
+    B["Codex"]
+    C["DSH"]
+    D["Others"]
+    E["Memory"]
+    F["Reserve"]
+    G["Review versions"]
+    H["Conflict"]
+    I["Merge safe changes"]
+    J["Preserve both"]
+    K["Resolve"]
+    L["Library"]
+    M["Private repository"]
+    A --> B
+    A --> C
+    A --> D
+    B <--> E
+    C <--> E
+    D <--> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    H --> J
+    J --> K
+    I --> L
+    K --> L
+    L --> M
+```
+
+Reservations coordinate participating tasks only. External editors can still change files.
+
+</details>
+
+### 15 Two-way sync and batching
+
+<details>
+<summary>Show details and examples</summary>
+
+These diagrams describe the target. Today the tool sends approved summaries and retrieves remote differences for review. Manual edits to managed pages stop regeneration until reviewed.
+
+```mermaid
+flowchart TD
+    A["User"]
+    B["Private repository"]
+    C["Local library"]
+    D["Memory"]
+    E["Codex"]
+    F["DSH"]
+    G["Review conflicts"]
+    H["Safe update"]
+    I["Keep both and ask"]
+    A <--> B
+    A <--> C
+    B <--> C
+    C <--> D
+    D <--> E
+    D <--> F
+    C --> G
+    G --> H
+    G --> I
+```
+
+| Record | Memory | Library |
+| --- | --- | --- |
+| Project | Original name | Approved title |
+| Idea | Discussion | Outline |
+| Data | Paths and checks | Source description |
+| Rules | Method and basis | Sanitized rule |
+| Progress | Handoffs | Next steps |
+| History | Full chain | Milestones |
+| Questions | Exceptions | Open questions |
+
+```mermaid
+flowchart TD
+    A["Change"]
+    B["Identify"]
+    C["History"]
+    D["Classify"]
+    E["Memory"]
+    F["Library"]
+    G["Restrict"]
+    H["Remote"]
+    I["Check"]
+    J["Conflicts"]
+    K["Complete"]
+    L["Review"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    D --> F
+    D --> G
+    E <--> F
+    F <--> H
+    E --> I
+    F --> I
+    I --> J
+    J --> K
+    J --> L
+```
+
+| Action | Target behavior |
+| --- | --- |
+| Rename | Preserve ID |
+| Edit notes | Refresh links |
+| Add idea | Create record |
+| Obsidian edit | Review before import |
+| Move | Remap |
+| Delete note | Keep history and ask |
+| Edit rule | Trace impact |
+| Lost identifier | Ask if ambiguous |
+
+With auto sync authorized, routine updates batch for 30 minutes. An assistant must run sync-due once due. Delivery summaries can sync immediately. No background timer runs.
+
+</details>
+
+## 4 Long term maintenance
+
+### 16 Versions
+
+<details>
+<summary>Show details and examples</summary>
+
+Each item has its own revision chain. Exact duplicates are skipped. Formatting changes require review. Freezing is a target for centralized mode.
+
+```mermaid
+flowchart TD
+    A["Edition 1"]
+    B["Edition 2"]
+    C["Edition 3"]
+    D["Edition 4"]
+    E["Freeze draft"]
+    F["Edition 5"]
+    G["Freeze submission"]
+    H["Revise"]
+    A --> B
+    B --> C
+    C --> D
+    C --> E
+    D --> F
+    F --> G
+    F --> H
+```
+
+</details>
+
+### 17 Dependencies and impact
+
+Which tables need review after a date rule changes? The tool can trace registered dependencies only.
+
+```mermaid
+flowchart TD
+    A["First-year rule changes"]
+    B["Institutions"]
+    C["County dates"]
+    D["City dates"]
+    E["County panel"]
+    F["City panel"]
+    G["Baseline"]
+    H["Robustness"]
+    I["Tables"]
+    J["Findings"]
+    A --> B
+    B --> C
+    B --> D
+    C --> E
+    D --> F
+    E --> G
+    F --> H
+    G --> I
+    H --> I
+    I --> J
+```
+
+<details>
+<summary>Dependencies and status</summary>
+
+| Output | Record these dependencies |
+| --- | --- |
+| Rules | Sources and definitions |
+| Clean data | Inputs and code |
+| Variables | Formula and inputs |
+| Regression | Data and model |
+| Tables | Results and scripts |
+| Text | Citations and results |
+| Conclusions | Evidence and limits |
+
+| Status | Meaning |
+| --- | --- |
+| Current | No known change |
+| Review | Changed inputs |
+| Trial | Exploratory |
+| Frozen | Fixed milestone |
+| History | Superseded |
+| Conflict | Unresolved conflict |
+
+</details>
+
+### 18 Evidence and corrections
+
+<details>
+<summary>Show details and examples</summary>
+
+**Remember who you were. Give yourself room to revise what you once believed.**
+
+| Evidence | Meaning | Example |
+| --- | --- | --- |
+| Decision | Chosen rule | Registration year |
+| Verified file | Checked | Sample count |
+| Literature | Original checked | Published finding |
+| Estimate | Executed | Negative coefficient |
+| Hypothesis | Untested | Lower search costs |
+| AI inference | Tentative | Boundary change |
+| Unresolved | Weak evidence | Conflicting dates |
+| Withdrawn | Abandoned | Retired measure |
+
+```mermaid
+flowchart TD
+    A["New information"]
+    B["Source"]
+    C["User"]
+    D["Files"]
+    E["Literature"]
+    F["Hypothesis"]
+    G["Decision"]
+    H["Check"]
+    I["Pending"]
+    J["Sufficient?"]
+    K["Verified"]
+    L["Record"]
+    M["Test"]
+    N["New evidence"]
+    O["Reassess"]
+    A --> B
+    B --> C
+    B --> D
+    B --> E
+    B --> F
+    C --> G
+    D --> H
+    E --> H
+    F --> I
+    H --> J
+    J --> K
+    J --> I
+    G --> L
+    K --> L
+    I --> M
+    M --> H
+    L --> N
+    N --> O
+    O --> L
+```
+
+| Conflicting sources | Response |
+| --- | --- |
+| New instruction | Revise and preserve |
+| Chat and code | Inspect outputs |
+| Text and program | Flag mismatch |
+| Studies disagree | Compare conditions |
+| Guess and data | Revise guess |
+| Abandoned metric | Do not revive |
+| New evidence | Trace changes |
+
+</details>
+
+### 19 Backups and recovery
+
+<details>
+<summary>Show details and examples</summary>
+
+| Type | Contents | Trigger and status |
+| --- | --- | --- |
+| Incremental | Changes | Daily, planned |
+| Full | Database and preferences | Weekly check on daily |
+| Before operations | Prior state | Upgrade, otherwise manual |
+| Milestone | Outputs and sources | Planned for hub |
+| Git history | Approved summaries | On sync |
+
+| Issue | Recovery |
+| --- | --- |
+| Wrong rule | Review and revise |
+| Lost idea | Inspect backup |
+| Database damage | Recover separately |
+| Remote edit | Review commits |
+| New device | Recheck paths and remote |
+| Failed upgrade | Retain prior core and settings |
+
+```mermaid
+flowchart TD
+    A["Research"]
+    B["Memory"]
+    C["Incremental"]
+    D["Full"]
+    E["Before changes"]
+    F["Separate location"]
+    G["Verify"]
+    H["Recover"]
+    I["Approved summaries"]
+    J["Private repository"]
+    A --> B
+    B --> C
+    B --> D
+    B --> E
+    C --> F
+    D --> F
+    E --> F
+    F --> G
+    G --> H
+    B --> I
+    I --> J
+```
+
+Use hub backup and copy it to a secure device. Originals need separate backup. Restore into fresh folders with sync disabled. [Guide](docs/release.md)
+
+</details>
+
+## 5 Privacy and security
+
+### 20 Where does my data go
+
+| Material | Local | Private GitHub repository |
+| --- | --- | --- |
+| Raw microdata | ✅ | ❌ |
+| Sensitive company data | ✅ | ❌ |
+| Unpublished manuscripts | ✅ | ❌ |
+| Complete research memory | ✅ | ❌ |
+| Sanitized rules | ✅ | Optional |
+| Sanitized progress | ✅ | Optional |
+| Tools and examples | ✅ | Optional |
+
+### 21 Privacy levels
+
+<details>
+<summary>Show details and examples</summary>
+
+| Level | Examples | Memory | Library | Private GitHub |
+| --- | --- | --- | --- | --- |
+| Public | Policy | ✅ | ✅ | ✅ |
+| Routine | Notes | ✅ | ✅ | ✅ |
+| Internal | Design | ✅ | Sanitized | Sanitized |
+| Sensitive | Microdata | Rules only | ❌ | ❌ |
+| Prohibited | Classified or unauthorized | ❌ | ❌ | ❌ |
+
+✅ means permitted with approval. These levels guide use. Automated checks cannot detect all sensitive content. Restrict topics via privateTopics. Do not sync uncertain material.
+
+</details>
+
+### 22 Approvals
+
+<details>
+<summary>Show details and examples</summary>
+
+| Action | Extra approval |
+| --- | --- |
+| Read existing records | ❌ |
+| Save ideas | ❌ |
+| Record approved progress | ❌ |
+| Save rule revisions | ❌ |
+| Sync approved summaries | ❌ |
+| Scheduled backup | ❌ |
+| Delete history | ✅ |
+| Overwrite originals | ✅ |
+| Relax privacy | ✅ |
+| Resolve conflicts | ✅ |
+| Publish | ✅ |
+| Expand permissions | ✅ |
+
+This assumes existing authorization. Native approvals remain in effect. Counts depend on the client.
+
+</details>
+
+### 23 Security and responsibility
+
+Originals remain in their existing folders. Check rights, confidentiality and model settings. Local storage and private repositories cannot eliminate disclosure risks. Never commit entire folders. Process sensitive rows locally and share only necessary aggregates. [Security](SECURITY.md)
+
+## 6 Design and development
+
+### 24 Design philosophy
+
+**Remember who you were. Give yourself room to revise what you once believed.** A record should explain a choice and allow new evidence to change it.
+
+### 25 Inspiration from OpenViking
+
+<details>
+<summary>Show details and examples</summary>
+
+[OpenViking](https://github.com/volcengine/OpenViking) inspired layered reading. Begin with an index, open summaries, then consult evidence as needed. This focused research workflow uses SQLite and Markdown without a separate memory service.
+
+</details>
+
+### 26 Customize the system
+
+<details>
+<summary>Show details and examples</summary>
+
+Start with reading habits, rules and disclosure limits. Adapt templates with an assistant. This is the intended common core. The personal environment has not switched.
+
+| Component | Personal | Open source |
+| --- | --- | --- |
+| research-memory | Same | Same |
+| project-memory | Same | Same |
+| Core | Same | Same |
+| SQLite schema | Same | Same |
+| History and links | Same | Same |
+| Two-way sync | Same | Same |
+| Six sections | Customized | Defaults |
+| Paths | Personal | User-defined |
+| Remote | Private | Own repository |
+| Rules | Personal | Custom |
+| Records | Existing | Empty |
+| Materials | Personal | Local |
+
+```mermaid
+flowchart TD
+    A["Core"]
+    B["research-memory"]
+    C["project-memory"]
+    D["CLI"]
+    E["Template"]
+    F["Install"]
+    G["Personal"]
+    H["Other users"]
+    I["Own data"]
+    J["User data"]
+    K["Issues"]
+    L["Generalize"]
+    M["Redact and test"]
+    N["Release approval"]
+    A --> B
+    A --> C
+    A --> D
+    A --> E
+    B --> F
+    C --> F
+    D --> F
+    E --> F
+    F --> G
+    F --> H
+    G --> I
+    H --> J
+    G --> K
+    K --> L
+    L --> M
+    M --> N
+    N --> A
+```
+
+| Change | Eligible for public release |
+| --- | --- |
+| Retrieval | ✅ |
+| Collaboration | ✅ |
+| Sync | ✅ |
+| Fewer prompts | ✅ |
+| Dependencies | ✅ |
+| Fixes | ✅ |
+| Research data | ❌ |
+| Unpublished ideas | ❌ |
+| Paths and accounts | ❌ |
+| Personal rules | ❌ |
+
+</details>
+
+### 27 Upgrades without overwriting customizations
+
+<details>
+<summary>Show details and examples</summary>
+
+**Core upgrades preserve custom settings.** Run hub upgrade from the new package. It backs up first and retains old code, preferences and records. Edited skills stop installation for manual review. Existing project migrations require separate review. [Upgrades](docs/release.md)
+
+</details>
+
+### 28 Verification and limits
+
+<details>
+<summary>Show details and examples</summary>
+
+| Status | Meaning |
+| --- | --- |
+| ✅ | Verified in actual research |
+| 🧪 | Implemented, field testing pending |
+| 🚧 | In progress |
+| 📋 | Planned |
+| ⚠️ | Conditional |
+
+| Centralized feature | Codex | DSH | Other assistants |
+| --- | --- | --- | --- |
+| Discovery | 🧪 | 🧪 | ⚠️ |
+| Maintenance | 🧪 | 🧪 | ⚠️ |
+| Two-way sync | 🚧 | 🚧 | 🚧 |
+| Concurrency | 🧪 | 🧪 | ⚠️ |
+| Automatic private sync | ⚠️ | ⚠️ | ⚠️ |
+
+In a centralized desktop trial, DSH read the grouping rules saved by Codex, converted monthly averages of 5 and 2 into annual estimates of 60 and 24, and saved both a full record and a local summary. The teaching workspace had write access and no GitHub push. Cross-directory handoffs under ordinary permissions, automatic global skill discovery and centralized private sync still need field testing.
+
+**P0 · Release targets**
+
+| No. | Core capability | Target and status |
+| --- | --- | --- |
+| 1 | Two skills | Global setup |
+| 2 | Central store | SQLite, Markdown and index |
+| 3 | Two folders | Approved updates |
+| 4 | Shared config | Set once |
+| 5 | Library | Templates |
+| 6 | Private repository | User creates, CLI binds |
+| 7 | Batching | Flush on command |
+| 8 | Discovery | Names and aliases |
+| 9 | Collaboration | ✅ Handoff verified in an isolated teaching workspace |
+| 10 | Privacy | Validation and review |
+| 11 | Revisions | Per-item history |
+| 12 | Guided install | New user trial pending |
+| 13 | Custom settings | Stops on conflicts |
+| 14 | Recovery | Fresh profile |
+| 15 | Common core | Replica checked, not switched |
+
+**P1 · Follow-up work**
+
+| No. | Feature |
+| --- | --- |
+| 1 | Full two-way sync |
+| 2 | Import manual edits |
+| 3 | Full dependency tracing |
+| 4 | Freeze milestones |
+| 5 | Evidence and corrections |
+| 6 | Historical import |
+| 7 | Personalized setup |
+| 8 | Incremental backup and migration |
+| 9 | Advanced conflicts |
+| 10 | Fewer approvals |
+
+**P2** · Cross-project suggestions, weekly and monthly reports, reminders and additional clients.
+
+```mermaid
+flowchart TD
+    A["Homepage"]
+    B["Assistant"]
+    C["Setup"]
+    D["Folders"]
+    E["Private binding"]
+    F["Codex idea"]
+    G["DSH rules"]
+    H["Update both"]
+    I["Batch sync"]
+    J["New session"]
+    K["Resume"]
+    A --> B
+    B --> C
+    C --> D
+    D --> E
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+    J --> K
+```
+
+</details>
+
+### 29 MIT license
 
 [MIT license](LICENSE)

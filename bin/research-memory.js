@@ -1,20 +1,26 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {init, open, number, begin, finish, handoff, compare, reserve, release, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
 import {inside, local, hash, safeName, problems, readInput, json, atomic} from '../src/files.js'
 import {render} from '../src/views.js'
-import {freeze, verify, backup, restore} from '../src/snapshot.js'
-import {connect, preview, sync, schedule, flushDue} from '../src/github.js'
-import {setup} from '../src/setup.js'
+import {freeze, verify, backup, restore, recoverCentral} from '../src/snapshot.js'
+import {connect, preview, sync, schedule, flushDue, pull} from '../src/github.js'
+import {setup,createHub,loadHub,upgradeCore,installSkills} from '../src/setup.js'
+import {hub,libraryFile} from '../src/files.js'
+import {identify,registerAt,resourceKey} from '../src/store.js'
+import {checkMirror,localSummaries} from '../src/mirror.js'
 import {projectCommand,preflight} from '../src/projects.mjs'
 
 const help = [
   'Research Memory · Node.js 24.14+',
+  'install ABS_MEMORY ABS_LIBRARY | hub skills ABS_SKILLS | hub register TOPIC [ALIAS...] | hub locate TOPIC',
+  'hub status | hub begin AGENT TOPIC | hub finish TASK AGENT - --offline | hub backup | hub upgrade',
   'safety [--github]  Check local Git exposure. Only --github queries GitHub visibility.',
   'register NAME [ALIAS...] | locate NAME | preflight [ROOT]',
-  'init [--library] [--assistants] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
+  'init [--library] [--assistants [--name NAME | --no-index]] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
   'Read-only detail, history and impact accept 1, v1 or ID-000001 for the same record.',
   'edition TOPIC ITEM NUMBER | begin AGENT TOPIC [FOCUS] | refresh TASK AGENT BASELINE',
   'start-local AGENT TOPIC - | finish-local TASK AGENT - (offline, new data files only)',
@@ -23,6 +29,7 @@ const help = [
   'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
   'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
   'preview | connect OWNER/REPO [FOLDER] | sync APPROVAL [--auto] | sync-due | disconnect',
+  'pull | sync APPROVAL --reviewed-remote REVIEW | build --library',
   'Use init --assistants for a new study, setup for an existing database. Remote publication is disabled by default.'
 ].join('\n')
 // 不读取研究文件正文，不返回路径、远端名称或 Git 错误原文。
@@ -94,6 +101,13 @@ function audit(db) {
       unmatched:writes.filter(e=>e.task===null).map(e=>({at:e.at,topic:e.topic}))}
   })
 }
+function verifyMemoryPages(rows){
+  if(!rows.length)return
+  const manifest=JSON.parse(fs.readFileSync(inside('views/manifest.json'),'utf8'))
+  for(const name of ['README.md','rules.md',...rows.map(r=>'items/v'+r.id+'.md')]){
+    assert.equal(hash(fs.readFileSync(inside('views/'+name))),manifest[name],'完整记录页面缺失或已变动')
+  }
+}
 function check(db) {
   const versions=verifyDB(db)
   const risks=Object.fromEntries(problems(current(db)))
@@ -102,8 +116,15 @@ function check(db) {
   const unmatched=audit(db).flatMap(a=>a.unmatched.map(s=>({...s,agent:a.agent})))
   const remote=state(db,'github')
   const pending=Boolean(remote && (remote.verificationFailed || remote.approval!==preview(db).approval))
-  const alerts=Object.keys(risks).length+overdue.length+unmatched.length+Number(pending)
-  return {versions,risks,overdue,unmatched,pending,snapshots,alerts}
+  let mirrorConflict=false
+  if(state(db,'library')==='paired'){
+    try { checkMirror(preview(db).docs);localSummaries(current(db)) }
+    catch { mirrorConflict=true }
+  }
+  let memoryConflict=false
+  try {verifyMemoryPages(current(db))}catch{memoryConflict=true}
+  const alerts=Object.keys(risks).length+overdue.length+unmatched.length+Number(pending)+Number(mirrorConflict)+Number(memoryConflict)
+  return {versions,risks,overdue,unmatched,pending,mirrorConflict,memoryConflict,snapshots,alerts}
 }
 // 旧笔记中的编号仅用于追溯。写入参数、任务号和成果版次仍须使用数字。
 function recordId(value) {
@@ -116,8 +137,9 @@ function impact(db,id) {
   for(const r of all) if(r.depends.some(v=>seen.has(v))) {
     seen.add(r.id);downstream.push(compact(r))
   }
-  const paths=new Set(selected.files.map(f=>f.path))
-  const shared=all.filter(r=>!seen.has(r.id) && r.files.some(f=>paths.has(f.path))).map(compact)
+  const sourceKey=f=>JSON.stringify([f.workspace,f.path])
+  const paths=new Set(selected.files.map(sourceKey))
+  const shared=all.filter(r=>!seen.has(r.id) && r.files.some(f=>paths.has(sourceKey(f)))).map(compact)
   const upstream=selected.depends.map(v=>compact(detail(db,v)))
   return {selected:compact(selected),upstream,downstream,shared}
 }
@@ -139,7 +161,7 @@ function localSignal(db,id,agent,data,plan) {
   for(const f of files) {
     const stat=fs.lstatSync(dataPath(f))
     assert(stat.isFile() && stat.nlink===1,'成果和依据必须是独立普通文件')
-    const row=registered.get(task.id,hash(f.normalize('NFC').toLowerCase()))
+    const row=registered.get(task.id,resourceKey(f))
     assert(row?.mode===(plan.write.includes(f)?'write':'read'),'文件登记已改变，请复核')
   }
   assert(!current(db).some(r=>r.topic===task.topic&&r.item===data.item&&r.share),'已共享的事项需单独核对授权')
@@ -152,6 +174,18 @@ function run(db,cmd,args) {
   const size=(n,max=n)=>assert(args.length>=n && args.length<=max,'参数数量不符，请查看 --help')
   const build=()=>lock(()=>render(current(db),tags(db),state(db,'library')))
   switch(cmd) {
+    case 'register':
+      assert(hub);size(1,16)
+      return lock(()=>registerAt(db,a,args.slice(1)))
+    case 'locate':
+      assert(hub);size(1)
+      return identify(db,a)
+    case 'skills':
+      assert(hub);size(1)
+      return installSkills(a)
+    case 'upgrade':
+      assert(hub);size(0)
+      return {snapshot:backup(db),...upgradeCore()}
     case 'safety':
       size(0,1)
       assert(args.length===0 || a==='--github','仅可指定 --github')
@@ -169,10 +203,12 @@ function run(db,cmd,args) {
         for(const f of unique(plan.write))
           assert(!fs.lstatSync(dataPath(f),{throwIfNoEntry:false}),'目标已存在，请另选文件名')
         const brief=begin(db,a,b)
-        const reservation=reserve(db,brief.task,a,plan)
+        assert(plan.summary===undefined||plan.summary==='local'&&state(db,'library')==='paired','本机摘要需要配套资料库')
+        const {summary,...paths}=plan
+        const reservation=reserve(db,brief.task,a,paths)
         assert.equal(reservation.checked,plan.read.length+plan.write.length,'登记文件重复')
         setState(db,'local-plan:'+brief.task,plan)
-        return {...brief,reservation,offline:true}
+        return {...brief,reservation,offline:true,summary:summary??'none'}
       })
     }
     case 'begin':
@@ -212,21 +248,37 @@ function run(db,cmd,args) {
       assert(args.length===3||offline||defer,'未知结清选项')
       const data=c==='unchanged'?undefined:readInput(c)
       if(offline && data)assert(data.share==null,'离线记录不得附带共享摘要')
+      const batch=defer||Boolean(hub&&!offline&&data?.share&&data.stage!=='delivery'&&state(db,'github')?.auto)
       const receipt=lock(()=>{
         const planKey='local-plan:'+number(a)
         const planned=state(db,planKey)
+        if(data?.localSummary)assert(offline&&state(db,'library')==='paired','本机摘要仅限配套资料库离线保存')
+        if(planned?.summary==='local'&&data)assert(data.localSummary,'缺少已登记的本机摘要，请补充后结清')
         if(planned && !combined)assert(offline && c==='unchanged','本地任务只能用 finish-local 保存，或离线无变化结清')
         if(defer)assert(data?.share && state(db,'github')?.auto,'仅已授权自动同步的项目可暂存审核后的共享摘要')
         if(combined)localSignal(db,a,b,data,planned)
         const saved=finish(db,a,b,data)
-        if(defer)saved.due=schedule(db)
+        if(batch)saved.due=schedule(db)
         if(planned)db.prepare('DELETE FROM state WHERE name=?').run(planKey)
         return combined?{...saved,signal:saved.task,offline:true}:saved
       })
       try {
         receipt.views=build()
-        if(defer)receipt.github={deferred:true,verified:false}
-        else if(data && !offline && state(db,'github')?.auto) receipt.github=sync(db,'auto')
+        if(receipt.version){
+          const row=detail(db,receipt.version)
+          verifyMemoryPages([row])
+          const paired=state(db,'library')==='paired'
+          if(paired){
+            checkMirror(preview(db).docs)
+            localSummaries([row])
+          }
+          const digestPath=name=>hub?libraryFile(name):'library/'+name
+          receipt.delivery={memory:'verified',summary:row.localSummary?digestPath('local/v'+row.id+'.md'):
+            paired&&row.share?digestPath('items/v'+row.id+'.md'):'not-requested',remote:'not-sent'}
+        }
+        if(batch)receipt.github={deferred:true,verified:false}
+        else if(data && !offline && (!hub||data.share) && state(db,'github')?.auto) receipt.github=sync(db,'auto')
+        if(receipt.delivery&&receipt.github)receipt.delivery.remote=batch?'deferred':receipt.github.verified?'verified':'unverified'
         return receipt
       } catch (error) {
         process.exitCode=3
@@ -262,6 +314,9 @@ function run(db,cmd,args) {
       size(0)
       return {open:db.prepare('SELECT * FROM task WHERE closed IS NULL').all(),current:current(db).length,
         ...(state(db,'library')?{library:'.research-memory/views/library/README.md'}:{}),
+        ...(state(db,'library')==='paired'?{mirror:'library/README.md'}:{}),
+        ...(hub?{id:hub.id,library:inside('views/library/README.md'),mirror:libraryFile('README.md'),preferences:inside('preferences.md'),
+          projects:db.prepare('SELECT count(*) AS n FROM project').get().n}:{}),
         tags:tags(db),frozen:db.prepare('SELECT name,created FROM frozen').all(),github:state(db,'github'),lastDaily:state(db,'lastDaily')}
     case 'tag':
       size(2)
@@ -284,6 +339,15 @@ function run(db,cmd,args) {
       size(0)
       return backup(db)
     case 'build':
+      if(args.length===1&&a==='--library'){
+        return lock(()=>{
+          assert(!state(db,'github')?.auto,'先断开自动同步并核对共享范围')
+          assert(state(db,'library')!=='paired'&&!fs.existsSync(local('library')),'已启用或已有 library，未覆盖')
+          const result=render(current(db),tags(db),'paired')
+          setState(db,'library','paired')
+          return result
+        })
+      }
       size(0)
       return build()
     case 'signal':
@@ -313,7 +377,7 @@ function run(db,cmd,args) {
         setState(db,'lastBackup',summary.at)
       }
       if(!a && state(db,'github')?.auto) {
-        try { summary.github=sync(db,'auto') }
+        try { summary.github=hub?flushDue(db):sync(db,'auto') }
         catch {summary.syncFailed=true}
       }
       const report=check(db)
@@ -332,7 +396,15 @@ function run(db,cmd,args) {
     case 'sync-due':
       size(0)
       return flushDue(db)
+    case 'pull':
+      size(0)
+      return pull(db)
     case 'sync':
+      if(b==='--reviewed-remote'){
+        size(3)
+        assert(c,'缺少复核凭据')
+        return sync(db,a,false,null,c)
+      }
       size(1,2)
       assert(!b||b==='--auto','仅支持 --auto')
       return sync(db,a,b==='--auto')
@@ -343,27 +415,74 @@ function run(db,cmd,args) {
   }
 }
 function main([cmd,...args]) {
-  if(['register','locate','preflight'].includes(cmd))return console.log(json(projectCommand(cmd,args)))
+  if(cmd==='recover'){
+    assert(args.length===3,'需要备份目录和两个新目录')
+    return console.log(json(createHub(args[1],args[2],()=>{
+      recoverCentral(args[0])
+      const db=open()
+      try {run(db,'build',[])} finally {db.close()}
+    })))
+  }
+  if(cmd==='install'){
+    assert(args.length===2,'需要两个新目录')
+    return console.log(json(createHub(...args,()=>{
+      init()
+      const db=open()
+      try {setState(db,'library','paired');run(db,'build',[])} finally {db.close()}
+    })))
+  }
+  if(cmd==='hub'){
+    loadHub()
+    const registry=open(true)
+    try {
+      const restricted=new Set(hub.privateTopics.map(label=>identify(registry,label).name??label))
+      Object.defineProperty(hub,'restricted',{value:restricted})
+    } finally {registry.close()}
+    cmd=args.shift()
+    assert(cmd&&!['init','setup','freeze','export','restore'].includes(cmd),'集中模式不支持此操作，请用 recover 恢复到新环境')
+    if(cmd==='preflight'){
+      assert(args.length<=1)
+      const result=preflight(args[0],hub)
+      if(!result.ready)process.exitCode=2
+      return console.log(json(result))
+    }
+  }
+  if(!hub&&['register','locate','preflight'].includes(cmd))return console.log(json(projectCommand(cmd,args)))
   if(cmd==='begin'||cmd==='start-local') {
-    const result=preflight()
+    let expected
+    if(args.at(-2)==='--root'){
+      expected=args.pop()
+      args.pop()
+      assert(path.isAbsolute(expected),'需要定位得到的绝对路径')
+    }
+    const result=preflight(expected,hub)
     if(!result.ready)throw Error(result.step+' · '+result.reason+' · '+result.next)
   }
   if(!cmd || ['help','--help','-h'].includes(cmd)) return console.log(help)
   if(cmd==='--version')return console.log(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url))).version)
   if(cmd==='init') {
-    assert(new Set(args).size===args.length && args.every(k=>['--assistants','--library'].includes(k)),'用法为 init [--library] [--assistants]')
+    const pos=args.indexOf('--name')
+    const name=pos<0?path.basename(process.cwd()):args.splice(pos,2)[1]
+    assert(name && new Set(args).size===args.length && args.every(k=>['--assistants','--library','--no-index'].includes(k))
+      && (pos<0||args.includes('--assistants')&&!args.includes('--no-index')),'用法为 init [--library] [--assistants [--name NAME | --no-index]]')
     assert(!fs.existsSync('.research-memory'),'已有 .research-memory，请检查 status，接入助手请用 setup')
+    if(args.includes('--library'))assert(!fs.existsSync(local('library')),'已有 library，未覆盖')
     const result=init()
     if(args.includes('--library')){
       const db=open()
       try {
-        setState(db,'library',true)
+        setState(db,'library','paired')
+        result.mirror='library/README.md'
         result.library=run(db,'build',[]).library
       } finally {db.close()}
     }
     if(args.includes('--assistants')) {
       try { Object.assign(result,setup()) }
       catch(error) { throw Error('研究库已创建，修复后用 setup 重试。'+error.message) }
+      if(!args.includes('--no-index')){
+        try {result.index=projectCommand('register',[name])}
+        catch(error){throw Error('项目已创建，索引未核验。检查后用 register NAME 重试。'+error.message)}
+      }
     }
     return console.log(json(result))
   }

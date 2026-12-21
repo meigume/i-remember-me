@@ -14,6 +14,7 @@ const shared=['CHANGELOG.md','CONTRIBUTING.md','LICENSE','package.json','README_
   'src/views.js','src/setup.js','src/projects.mjs','adapters/project.md','templates/record.json']
 // 只允许经逐帧复核的教学演示文件。更新时需重新审核原始画面。
 const media={
+  'docs/demo/handoff.gif':'6n5gcaPck1fr4oqV3dsxbQcDt/bxsJ08J/HQshC3K9Y=',
   'docs/demo/library-home.png':'QDJ2LOsDxPiYv+F0InWyT6iZk0Uyn2jeq1kej5RmpMo=',
   'docs/demo/library-ideas.png':'iOaK77luHgwcHieCx9uIl00f+m9kpzzN8wgH6oxVtI4=',
   'docs/demo/library-projects.png':'LMEKvmTBa8qLU0JIIk66DdY28YUEWDeVEvWgxMdlkeU=',
@@ -27,6 +28,7 @@ const media={
 }
 shared.push(...Object.keys(media),'src/library.js','examples/library/demo.js','examples/library/README.md','examples/library/sample.json',
   'templates/library/README.md',...['reading','literature','graph','projects','ideas','data'].map(s=>'templates/library/'+s+'/README.md'))
+shared.push('skills/project-memory/SKILL.md','src/mirror.js','examples/handoff.js')
 const isPack=process.argv[3]==='--package'
 const allowed=new Set(isPack?shared:[...shared,...sourceOnly])
 const found=new Set()

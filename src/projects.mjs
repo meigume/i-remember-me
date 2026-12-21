@@ -26,6 +26,7 @@ function inspect(root) {
     assert(db.prepare('PRAGMA user_version').get().user_version===1,'研究库格式不兼容')
     db.prepare('SELECT id,topic,item FROM record LIMIT 0').all()
     db.prepare('SELECT id,baseline FROM task LIMIT 0').all()
+    return JSON.parse(db.prepare('SELECT value FROM state WHERE name=?').get('library')?.value??'null')==='paired'
   } finally {db.close()}
 }
 function register(names) {
@@ -34,14 +35,18 @@ function register(names) {
   inspect(root)
   fs.mkdirSync(index,{recursive:true,mode:0o700})
   directory(index)
-  const id=createHash('sha256').update(normalize(names[0])).digest('hex')
+  const locator=path.join(index,'projects.mjs')
+  if(!fs.lstatSync(locator,{throwIfNoEntry:false}))
+    fs.copyFileSync(new URL(import.meta.url),locator,fs.constants.COPYFILE_EXCL)
+  assert(fs.lstatSync(locator).isFile(),'查询工具必须是普通文件')
+  const id=createHash('sha256').update(normalize(names[0])+'\0'+root).digest('hex')
   const file=path.join(index,id+'.json')
   const entry={names,root}
   if(fs.lstatSync(file,{throwIfNoEntry:false})) {
     assert(fs.lstatSync(file).isFile(),'索引必须是普通文件')
     assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),entry,'已有同名登记，核实索引后再更改')
   } else fs.writeFileSync(file,JSON.stringify(entry,null,2)+'\n',{flag:'wx',mode:0o600})
-  return {...entry,file}
+  return {...entry,file,locator,status:locate([names[0]]).status}
 }
 function locate(args) {
   const query=normalize(args.join(' '))
@@ -54,7 +59,7 @@ function locate(args) {
       const file=path.join(index,name)
       assert(fs.lstatSync(file).isFile(),'索引必须是普通文件')
       const {names,root}=JSON.parse(fs.readFileSync(file,'utf8'))
-      if(!names.some(n=>query===normalize(n)))continue
+      if(!names.some(n=>query===normalize(n))||matches.some(m=>same(m.root,root)))continue
       try {inspect(root)}
       catch(error) {matches.push({name:names[0],root,issue:error.message});continue}
       matches.push({name:names[0],root})
@@ -70,26 +75,41 @@ function probe(dir) {
   const fd=fs.openSync(file,'wx',0o600)
   try {fs.closeSync(fd)} finally {fs.unlinkSync(file)}
 }
-export function preflight(expected=process.cwd()) {
+export function preflight(expected=process.cwd(),hub) {
   const cwd=process.cwd()
   const root=path.resolve(expected)
   let step='工作目录'
   try {
     assert(same(cwd,root),'请从目标目录运行，未尝试写入')
     step='研究库'
-    inspect(root)
-    const file=database(root)
+    const paired=hub?true:inspect(root)
+    const file=hub?path.join(hub.memory,'records.sqlite'):database(root)
     const base=path.dirname(file)
-    for(const dir of [root,base,path.join(base,'views'),path.join(base,'views','items')]) {
+    for(const dir of [...(hub?[]:[root]),base,path.join(base,'views'),path.join(base,'views','items')]) {
       step=path.relative(root,dir)||'项目根目录'
       if(!fs.lstatSync(dir,{throwIfNoEntry:false}))break
       probe(dir)
+    }
+    if(paired){
+      const sections=['reading','literature','graph','projects','ideas','data']
+      for(const part of ['','items','library',...sections.map(s=>'library/'+s)]){
+        const dir=path.join(base,'views',part)
+        step=path.relative(root,dir)
+        directory(dir)
+        if(part.startsWith('library'))probe(dir)
+      }
+      for(const part of ['','items','local','sections',...sections.map(s=>'sections/'+s)]){
+        step=path.join('library',part)
+        const dir=hub?path.join(hub.library,part):path.join(root,step)
+        if(['items','local'].includes(part)&&!fs.lstatSync(dir,{throwIfNoEntry:false}))continue
+        probe(dir)
+      }
     }
     step='SQLite 写入事务'
     fs.closeSync(fs.openSync(file,'r+'))
     const db=new DatabaseSync(file)
     try {db.exec('BEGIN IMMEDIATE; ROLLBACK')} finally {db.close()}
-    return {ready:true,root}
+    return {ready:true,root,...(hub?{writeRoots:[root,hub.memory,hub.library]}:{})}
   } catch(error) {
     const busy=/busy|locked/i.test(error.message)
     return {ready:false,cwd,root,step,code:error.code,reason:error.message,

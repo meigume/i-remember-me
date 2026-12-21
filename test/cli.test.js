@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
+import os from 'node:os'
 import {spawnSync} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
 import {fileURLToPath} from 'node:url'
@@ -12,15 +13,145 @@ const work=path.resolve(process.env.RESEARCH_CHECK_DIR || '.checks')
 fs.mkdirSync(work,{recursive:true})
 function sandbox(initArgs=[]){
   const dir=fs.mkdtempSync(path.join(work,'run-'))
+  const home=fs.mkdtempSync(path.join(work,'profile-'))
   const run=(args,input,expected=0,cwd=dir)=>{
-    const x=spawnSync(process.execPath,[cli,...args.map(String)],{cwd,encoding:'utf8',input:JSON.stringify(input)})
+    const x=spawnSync(process.execPath,[cli,...args.map(String)],{cwd,encoding:'utf8',input:JSON.stringify(input),env:{...process.env,HOME:home,USERPROFILE:home}})
     assert.equal(x.status,expected,[...args,x.stdout,x.stderr].join(' '))
     return expected===1?x.stderr:JSON.parse(x.stdout)
   }
-  run(['init',...initArgs])
-  return {dir,run}
+  const initialized=run(['init',...initArgs])
+  return {dir,run,home,initialized}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+// 集中安装不接受 Git 工作树。检出仓库时，将这两类测试放到专门的隔离位置。
+const hubWork=fs.existsSync('.git')&&!process.env.RESEARCH_CHECK_DIR?
+  fs.mkdtempSync(path.join(os.homedir(),'.research-checks-')):work
+function central(){
+  const home=fs.mkdtempSync(path.join(hubWork,'hub-'))
+  const folder=name=>path.join(home,name)
+  const mem=folder('研究记忆'),lib=folder('研究摘要')
+  for(const p of ['A','B','skills'])fs.mkdirSync(folder(p))
+  const call=(dir,args,input,expected=0,bin=cli)=>{
+    const x=spawnSync(process.execPath,[bin,...args.map(String)],{cwd:folder(dir),encoding:'utf8',input:JSON.stringify(input),env:{...process.env,HOME:home,USERPROFILE:home}})
+    assert.equal(x.status,expected,[args,x.stderr,x.stdout].join(' '))
+    return expected===1?x.stderr:JSON.parse(x.stdout)
+  }
+  const install=['install',mem,lib]
+  const init=call('A',install)
+  const run=(dir,args,input,expected)=>call(dir,['hub',...args],input,expected,init.cli)
+  return {home,folder,mem,lib,call,install,init,run}
+}
+test('共用两处存储，隔离同名来源，跨助手接续及冲突保护',()=>{
+  const {folder,mem,lib,run}=central()
+  for(const name of ['A','B'])fs.writeFileSync(folder(name+'/sample.json'),JSON.stringify({name}))
+  const a=run('A',['begin','Codex','教学研究'])
+  run('B',['finish',a.task,'Codex','unchanged','--offline'],undefined,1)
+  const first=run('A',['finish',a.task,'Codex','-','--offline'],{...record,files:['sample.json'],tags:['研究想法']})
+  const id=run('A',['register','教学研究','教学']).id
+  assert.equal(run('B',['locate','教学']).id,id)
+  run('B',['begin','DSH','教学研究'],undefined,1)
+  const b=run('B',['begin','DSH','其他主题'])
+  const second=run('B',['finish',b.task,'DSH','-','--offline'],{...record,files:['sample.json'],depends:[first.version],localSummary:{title:'复核',summary:'描述性比较',rule:'等权'}})
+  assert(fs.existsSync(second.delivery.summary)&&second.delivery.summary.startsWith(lib))
+  assert.equal(run('A',['check']).alerts,0)
+  assert.equal(run('B',['status']).projects,2)
+  for(const n of ['A','B'])assert(!fs.existsSync(folder(n+'/.research-memory')))
+  assert(fs.existsSync(path.join(mem,'views/library/ideas/README.md')))
+  assert.equal(run('B',['impact',1]).shared.length,0)
+  fs.appendFileSync(folder('A/sample.json'),' ')
+  const report=run('B',['check'],undefined,2)
+  assert.equal(report.risks[1][0].issue,'changed')
+  assert.equal(report.risks[2][0].upstream,1)
+  fs.renameSync(lib,lib+'-moved')
+  run('A',['status'],undefined,1)
+  assert(!fs.existsSync(lib))
+})
+test('全局技能不覆盖定制，隐私拒绝，集中备份恢复至全新用户并断开远端',()=>{
+  const {folder,init,run,mem,install,call}=central()
+  const installed=run('A',['skills',folder('skills')])
+  assert.equal(installed.skills.length,2)
+  fs.appendFileSync(installed.skills[0],'个人定制')
+  run('A',['skills',folder('skills')],undefined,1)
+  call('A',install,undefined,1)
+  const cfg=JSON.parse(fs.readFileSync(init.settings))
+  run('A',['register','受限主题','内部别名'])
+  cfg.privateTopics.push('内部别名')
+  fs.writeFileSync(init.settings,JSON.stringify(cfg))
+  const prefs=path.join(mem,'preferences.md')
+  fs.appendFileSync(prefs,'个人研究规范条目')
+  const start=run('A',['begin','Codex','受限主题'])
+  const share={title:'教学',summary:'描述性比较',rule:'等权'}
+  run('A',['finish',start.task,'Codex','-'],{...record,share},1)
+  run('A',['finish',start.task,'Codex','-','--offline'],{...record,localOnly:true})
+  const snapshot=run('A',['upgrade']).snapshot
+  assert.deepEqual(JSON.parse(fs.readFileSync(init.settings)),cfg)
+  assert(fs.readFileSync(installed.skills[0],'utf8').endsWith('个人定制'))
+  const fresh=fs.mkdtempSync(path.join(hubWork,'restore-hub-'))
+  const command=(...args)=>spawnSync(process.execPath,[cli,...args],{cwd:fresh,encoding:'utf8',env:{...process.env,HOME:fresh,USERPROFILE:fresh}})
+  const restored=command('recover',path.join(mem,'backups',snapshot.backup),path.join(fresh,'memory'),path.join(fresh,'library'))
+  assert.equal(restored.status,0,restored.stderr)
+  assert.deepEqual(JSON.parse(restored.stdout).privateTopics,cfg.privateTopics)
+  assert.deepEqual(fs.readFileSync(path.join(fresh,'memory/preferences.md')),fs.readFileSync(prefs))
+  const status=JSON.parse(command('hub','status').stdout)
+  assert.equal(status.current,1)
+  assert.equal(status.github,null)
+  assert.equal(JSON.parse(command('hub','check').stdout).alerts,0)
+})
+test('两个技能与受管目录只输出审核字段，修订后不残留旧页面',()=>{
+  const {dir,run}=sandbox(['--library','--assistants'])
+  for(const name of ['project-memory','research-memory']){
+    assert(fs.existsSync(path.join(dir,'.research-memory/tool/skills',name,'SKILL.md')))
+    assert(fs.readFileSync(path.join(dir,'AGENTS.md'),'utf8').includes(name+'/SKILL.md'))
+  }
+  const root=path.join(dir,'library')
+  const save=data=>run(['finish',run(['begin','Codex','未公开主题']).task,'Codex','-'],data)
+  const share={title:'分组练习',summary:'核对已完成',rule:'按小组汇总'}
+  save({...record,item:'仅本地',localOnly:true})
+  save({...record,share,depends:[1],tags:['研究想法','数据资源','隐藏标签']})
+  const docs=run(['preview']).docs
+  for(const [file,body] of Object.entries(docs)){
+    assert.equal(fs.readFileSync(path.join(root,file),'utf8'),body)
+    assert.doesNotMatch(body,/隐藏标签|未公开主题|仅本地|本地研究说明|只读原始数据/)
+  }
+  assert.match(docs['sections/ideas/README.md'],/分组练习/)
+  assert.match(docs['sections/data/README.md'],/分组练习/)
+  fs.writeFileSync(path.join(root,'extra.csv'),'未授权资料')
+  save({...record,previous:2,depends:[1],share:null})
+  assert(!fs.existsSync(path.join(root,'items/v2.md')))
+  assert.equal(fs.readFileSync(path.join(root,'extra.csv'),'utf8'),'未授权资料')
+  assert.doesNotMatch(JSON.stringify(run(['preview'])),/分组练习|extra.csv/)
+  assert.equal(run(['history',3]).length,2)
+})
+test('本地独立编辑阻止更新和同步，保持手工内容',()=>{
+  const {dir,run}=sandbox(['--library'])
+  const target=path.join(dir,'library/README.md')
+  fs.appendFileSync(target,'手工保留')
+  assert(run(['check'],undefined,2).mirrorConflict)
+  assert.match(run(['build'],undefined,1),/手工编辑/)
+  assert(fs.readFileSync(target,'utf8').endsWith('手工保留'))
+  assert.match(run(['pull'],undefined,1),/绑定/)
+})
+test('旧项目显式启用，独立目录不被覆盖',()=>{
+  const {dir,run}=sandbox()
+  const occupied=fs.mkdtempSync(path.join(work,'occupied-'))
+  fs.mkdirSync(path.join(occupied,'library'))
+  assert.match(run(['init','--library'],undefined,1,occupied),/已有 library/)
+  assert(!fs.existsSync(path.join(occupied,'.research-memory')))
+  const task=run(['begin','Codex','升级']).task
+  run(['finish',task,'Codex','-'],record)
+  run(['build','--library'])
+  assert(fs.existsSync(path.join(dir,run(['status']).mirror)))
+  assert.equal(run(['detail',1]).summary,record.summary)
+  assert.match(run(['build','--library'],undefined,1),/已启用/)
+})
+test('六栏目限定路径，远端冲突不能静默覆盖',()=>{
+  const p='sections/ideas/README.md'
+  const docs={[p]:'已审核'}
+  const batch=plan(docs,{[p]:null},{},null)
+  assert.equal(batch.additions[0].path,'research-memory/'+p)
+  assert.throws(()=>plan(docs,{[p]:'不同'},batch.files,null),/远端独立/)
+  assert.throws(()=>plan({},{'sections/other/README.md':null},{},null))
+})
 test('知识库按已核关系连线，修订后撤下旧关系并提示下游复核',()=>{
   const {dir,run}=sandbox(['--library','--assistants'])
   const read=file=>fs.readFileSync(path.join(dir,'.research-memory/views/library',file,'README.md'),'utf8')
@@ -223,6 +354,70 @@ test('同库跨主题文件登记原子生效，读读共存，读写和写写�
   run(['release',b,'DSH'])
   run(['finish',b,'DSH','unchanged'])
   run(right,{read:['统计表.json']},1)
+})
+test('离线摘要必须交付，原文及本机摘要不进入远端清单，删除或修改会告警',()=>{
+  const {dir,run}=sandbox(['--library','--assistants'])
+  const prior=run(['preview'])
+  const plan={read:[],write:['分组.json'],summary:'local'}
+  const start=run(['start-local','DSH','资料检索','-','--root',dir],plan)
+  const save=['finish-local',start.task,'DSH','-']
+  const entry={...record,files:plan.write,localOnly:true}
+  fs.copyFileSync(new URL('../examples/teaching.json',import.meta.url),path.join(dir,plan.write[0]))
+  const localSummary={title:'分组比较',summary:'仅为描述性关联',rule:'按小组等权'}
+  assert.match(run(save,entry,1),/缺少已登记/)
+  run(save,{...entry,localSummary:{...localSummary,summary:'包含 raw.csv'}},1)
+  run(save,{...entry,localSummary,share:localSummary},1)
+  assert.equal(run(['status']).open.length,1)
+  const {delivery}=run(save,{...entry,localSummary})
+  assert.deepEqual(delivery,{memory:'verified',summary:'library/local/v1.md',remote:'not-sent'})
+  const target=path.join(dir,delivery.summary)
+  const page=path.join(dir,'.research-memory/views/items/v1.md')
+  fs.renameSync(page,page+'.saved')
+  assert(run(['check'],undefined,2).memoryConflict)
+  run(['build'])
+  assert.match(fs.readFileSync(target,'utf8'),/按小组等权/)
+  assert.doesNotMatch(fs.readFileSync(target,'utf8'),/本地研究说明|分组.json/)
+  assert.deepEqual(run(['preview']),prior)
+  assert.equal(run(['check']).alerts,0)
+  fs.renameSync(target,target+'.saved')
+  assert(run(['check'],undefined,2).mirrorConflict)
+  run(['build'])
+  assert.deepEqual(fs.readFileSync(target),fs.readFileSync(target+'.saved'))
+  fs.appendFileSync(target,'手工修改')
+  assert(run(['check'],undefined,2).mirrorConflict)
+  assert.match(run(['build'],undefined,1),/独立修改/)
+  assert.match(fs.readFileSync(target,'utf8'),/手工修改/)
+})
+test('标准离线结清兼容本机摘要，无授权时只写记忆',()=>{
+  const {run}=sandbox(['--library'])
+  const save=entry=>run(['finish',run(['begin','Codex','研究']).task,'Codex','-','--offline'],entry)
+  assert.equal(save(record).delivery.summary,'not-requested')
+  const localSummary={title:'离线比较',summary:'只描述差异',rule:'组内等权'}
+  assert.equal(save({...record,item:'新事项',localSummary}).delivery.summary,'library/local/v2.md')
+  assert.doesNotMatch(JSON.stringify(run(['preview'])),/离线比较/)
+})
+test('从外部目录按研究名称接续，预检两处写入，保留直接依据',()=>{
+  const {dir,run,home,initialized}=sandbox(['--library','--assistants','--name','资料检索'])
+  const prior=run(['finish',run(['begin','Codex','资料检索']).task,'Codex','-'],{...record,localOnly:true})
+  const lookup=spawnSync(process.execPath,[initialized.index.locator,'locate','资料检索'],{cwd:work,encoding:'utf8',env:{...process.env,HOME:home,USERPROFILE:home}})
+  assert.equal(lookup.status,0,lookup.stderr)
+  const {status,matches}=JSON.parse(lookup.stdout)
+  assert.equal(status,'found')
+  const root=matches[0].root
+  assert.equal(root,fs.realpathSync(dir))
+  const args=['begin','DSH','资料检索','--root',root]
+  assert.match(run(args,undefined,1,work),/工作目录/)
+  const section=path.join(dir,'library','sections','ideas')
+  fs.renameSync(section,section+'-saved')
+  assert.match(run(args,undefined,1),/ideas/)
+  assert.deepEqual(run(['status']).open,[])
+  fs.renameSync(section+'-saved',section)
+  const next=run(['finish',run(args).task,'DSH','-'],{...record,item:'比较',depends:[prior.version],share:{title:'比较',summary:'组间差异',rule:'沿用分组'}})
+  assert(fs.existsSync(path.join(dir,'library','items','v'+next.version+'.md')))
+  assert.deepEqual(run(['detail',next.version]).depends,[prior.version])
+  const other=sandbox(['--assistants','--no-index'])
+  assert(!fs.existsSync(path.join(other.home,'.research-memory-index')))
+  assert.equal(run(['register','资料检索'],undefined,0,other.dir).status,'ambiguous')
 })
 test('跨目录定位，重名、缺失和迁移不自动选择',()=>{
   const home=fs.mkdtempSync(path.join(work,'home-'))

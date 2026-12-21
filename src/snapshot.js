@@ -3,7 +3,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
-import {hash,local,inside,atomic,json,safeName,digestFile} from './files.js'
+import {hash,local,inside,atomic,json,safeName,digestFile,hub} from './files.js'
 import {current,closure,verifyDB,now,setState} from './store.js'
 
 function copy(source,dest,sha) {
@@ -75,9 +75,39 @@ export function backup(db) {
       }
     }
   } finally {check.close()}
+  if(hub){
+    const prefs=inside('preferences.md')
+    assert(fs.lstatSync(prefs).isFile()&&fs.statSync(prefs).nlink===1,'个人规范文件不可用')
+    const saved=new DatabaseSync(file)
+    try{
+      setState(saved,'backupSettings',{preferences:fs.readFileSync(prefs,'utf8'),privateTopics:hub.privateTopics})
+    }finally{saved.close()}
+  }
   const digest=digestFile(file)
   atomic(inside(dir+'/sha256.txt'),digest+'\n')
   return {backup:id,versions:count,digest}
+}
+export function recoverCentral(folder){
+  assert(path.isAbsolute(folder)&&path.relative(fs.realpathSync(folder),folder)==='','请指定可信的完整备份目录')
+  const src=path.join(folder,'records.sqlite')
+  const expected=fs.readFileSync(path.join(folder,'sha256.txt'),'utf8').trim()
+  assert(fs.lstatSync(src).isFile()&&digestFile(src)===expected,'备份文件校验失败')
+  fs.mkdirSync(hub.memory,{mode:0o700})
+  fs.writeFileSync(path.join(hub.memory,'.gitignore'),'*\n',{flag:'wx'})
+  const file=inside('records.sqlite')
+  copy(src,file,expected)
+  const db=new DatabaseSync(file)
+  try{
+    db.exec('PRAGMA trusted_schema=OFF')
+    verifyDB(db)
+    const cfg=JSON.parse(db.prepare("SELECT value FROM state WHERE name='backupSettings'").get().value)
+    assert(Array.isArray(cfg.privateTopics)&&typeof cfg.preferences==='string','缺少配置备份')
+    hub.privateTopics=cfg.privateTopics
+    fs.writeFileSync(inside('preferences.md'),cfg.preferences,{flag:'wx',mode:0o600})
+    setState(db,'identity',hub.id)
+    setState(db,'github',null)
+    db.prepare("DELETE FROM state WHERE name='backupSettings' OR name LIKE 'github:%'").run()
+  }finally{db.close()}
 }
 // 仅恢复可信的本地备份，目标必须是不存在的同级工作子目录。恢复后断开远端。
 export function restore(id, destination) {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { isDeepStrictEqual } from 'node:util'
 import fs from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { home, inside, local, hash, evidence, safeName, problems } from './files.js'
+import { home, hub, root, inside, local, hash, evidence, safeName, problems } from './files.js'
 import { validateShare } from './views.js'
 
 export const now = () => new Date().toISOString()
@@ -25,8 +25,9 @@ export function transaction(db, run) {
 }
 
 export function init() {
-  fs.mkdirSync(local(home, true), { mode: 0o700 })
-  fs.writeFileSync(home + '/.gitignore', '*\n', { flag:'wx' })
+  const location=hub?.memory??local(home,true)
+  fs.mkdirSync(location, { mode: 0o700 })
+  fs.writeFileSync(location+'/.gitignore', '*\n', { flag:'wx' })
   const db = new DatabaseSync(inside('records.sqlite'))
   try {
     db.exec('PRAGMA user_version=1;' +
@@ -37,6 +38,10 @@ export function init() {
       'CREATE TABLE frozen(name TEXT PRIMARY KEY COLLATE NOCASE, digest TEXT, created TEXT);' +
       'CREATE TABLE state(name TEXT PRIMARY KEY, value TEXT);' +
       'CREATE TABLE signal(id INTEGER PRIMARY KEY,agent TEXT,topic TEXT,at TEXT,task INTEGER);')
+    if(hub){
+      setState(db,'identity',hub.id)
+      db.exec('CREATE TABLE project(id TEXT PRIMARY KEY, name TEXT UNIQUE, directory TEXT); CREATE TABLE alias(label TEXT PRIMARY KEY, project TEXT REFERENCES project(id))')
+    }
   } finally { db.close() }
   return { initialized: true, directory: home, network: false }
 }
@@ -46,6 +51,7 @@ export function open(readOnly=false) {
   const db = new DatabaseSync(file,{readOnly})
   db.exec('PRAGMA busy_timeout=8000; PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF')
   assert(db.prepare('PRAGMA user_version').get().user_version === 1, '数据库版本不兼容')
+  if(hub)assert.equal(state(db,'identity'),hub.id,'集中库身份不符')
   return db
 }
 export const state = (db, key) => JSON.parse(db.prepare('SELECT value FROM state WHERE name=?').get(key)?.value ?? 'null')
@@ -94,10 +100,32 @@ export function handoff(db, topic, focus) {
   const next=risk.size?'核实有变化的文件或上游':recent.find(r=>r.next)?.next||'核对目标和来源'
   return {baseline:base,others,count:records.length,recent,lessons,next}
 }
+export function identify(db,label){
+  const row=db.prepare('SELECT p.* FROM project p JOIN alias a ON a.project=p.id WHERE a.label=?').get(safeName(label).normalize('NFKC').toLowerCase())
+  if(!row)return {status:'missing'}
+  let status='unavailable'
+  try {if(fs.realpathSync(row.directory)===row.directory)status='found'} catch(error){if(error.code!=='ENOENT')throw error}
+  return {...row,status}
+}
+export function registerAt(db,name,aliases=[]){
+  const dir=fs.realpathSync(root)
+  const project=identify(db,name)
+  const id=project.id??hash(JSON.stringify([hub.id,name]))
+  if(project.id)assert(project.directory===dir&&project.name===name,'已登记其他项目或别名，请先 locate，禁止重复建档')
+  else db.prepare('INSERT INTO project VALUES(?,?,?)').run(id,name,dir)
+  for(const label of [name,...aliases]){
+    const found=identify(db,label)
+    if(found.id)assert.equal(found.id,id,'别名已登记，需人工消歧')
+    else db.prepare('INSERT INTO alias VALUES(?,?)').run(label.normalize('NFKC').toLowerCase(),id)
+  }
+  return identify(db,name)
+}
 export function begin(db, agent, topic, focus) {
+  if(hub)registerAt(db,topic)
   safeName(agent)
   const brief=handoff(db,topic,focus),base=brief.baseline
   const id = db.prepare('INSERT INTO task(agent,topic,baseline,started) VALUES(?,?,?,?)').run(agent,topic,base,now()).lastInsertRowid
+  if(hub)setState(db,'workspace:'+id,root)
   return {task:id,...brief}
 }
 export function closure(rows, ids) {
@@ -115,9 +143,14 @@ function validateText(text, limit) {
 }
 function prepare(input, old, rows, task) {
   const { item, previous, summary, rule='', next='', stage='current', lesson='', tags=[], files=[], depends=[], share=null } = input
-  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample','localOnly'].includes(k)), '存在未知字段，请参阅模板')
+  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample','localOnly','localSummary'].includes(k)), '存在未知字段，请参阅模板')
   assert(input.localOnly===undefined || typeof input.localOnly==='boolean','localOnly 须为布尔值')
-  const localOnly=old?.localOnly || input.localOnly
+  const localOnly=old?.localOnly || input.localOnly || Boolean(input.localSummary)
+  if(old?.localSummary)assert(input.localSummary,'修订时请更新本地摘要')
+  if(input.localSummary!==undefined){
+    validateShare(input.localSummary)
+    assert(!old?.share && Object.keys(input.localSummary).length===3,'本机摘要仅限独立事项的 title、summary、rule')
+  }
   assert(!localOnly || (share===null && input.localOnly!==false),'仅本地事项不能共享或解除限制，请另建脱敏汇总')
   const {sample}=input
   if(sample!==undefined){
@@ -136,16 +169,18 @@ function prepare(input, old, rows, task) {
   assert(!old?.rule || rule, '修订时保留或更新规则')
   assert(!old?.share || Object.hasOwn(input,'share'), '请明确提供新摘要，或以 share: null 停止展示')
   if (share!==null) validateShare(share)
+  if(hub&&share)assert(!hub.privateTopics.some(label=>identify(db,label).name===task.topic),'本机限制禁止共享该主题')
   const refs=unique(depends).map(v=>{ assert(typeof v==='number'); return number(v) }).sort((a,b)=>a-b)
   const parents=closure(rows,refs)
   assert(!parents.some(r=>r.topic===task.topic && r.item===item),'不能直接或间接引用自身')
   assert(problems(parents).size===0,'上游来源待复核')
-  const sources=unique(files).slice().sort().map(evidence)
-  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample,...(localOnly?{localOnly:true}:{}) }
+  const sources=unique(files).slice().sort().map(f=>evidence(f))
+  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample,...(localOnly?{localOnly:true}:{}),...(input.localSummary?{localSummary:input.localSummary}:{}) }
 }
 export function taskFor(db, id, agent) {
   const task = db.prepare('SELECT * FROM task WHERE id=? AND agent=? AND closed IS NULL').get(number(id),agent)
   assert(task, '未找到该助手的未结任务')
+  if(hub)assert.equal(state(db,'workspace:'+task.id),root,'请在登记任务的目录操作')
   return task
 }
 // 调用方在同一 SQLite 写事务中完成检查和登记。未登记的外部进程不受约束。
@@ -164,7 +199,7 @@ export function reserve(db,id,agent,plan) {
     for(const file of unique(plan[mode]??[])){
       const stat=fs.lstatSync(local(file),{throwIfNoEntry:false})
       assert(stat?stat.isFile()&&stat.nlink===1:mode==='write','输入须存在，拒绝目录和硬链接')
-      const key=hash(file.normalize('NFC').toLowerCase())
+      const key=resourceKey(file)
       requests.set(key,{mode,file})
     }
   }
@@ -178,6 +213,9 @@ export function reserve(db,id,agent,plan) {
     add.run(key,t.id,mode)
   }
   return {task:t.id,checked:requests.size}
+}
+export function resourceKey(file){
+  return hash(((hub?root+'/':'')+file).normalize('NFC').toLowerCase())
 }
 export function compare(db,newId,oldId){
   const after=detail(db,newId)
@@ -234,6 +272,7 @@ export function finish(db, id, agent, input) {
   }
   const diff=version&&result!=='duplicate'&&input.previous?compare(db,version):undefined
   release(db,id,agent)
+  if(hub)db.prepare('DELETE FROM state WHERE name=?').run('workspace:'+t.id)
   db.prepare('UPDATE task SET closed=?,result=? WHERE id=?').run(now(),result,t.id)
   return { task:t.id, result, version, diff, ...(version ? {record:compact(detail(db,version))} : {}) }
 }

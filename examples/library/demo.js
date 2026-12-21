@@ -11,7 +11,7 @@ function run(args,input){
   assert.equal(p.status,0,p.stderr||p.stdout)
   return JSON.parse(p.stdout)
 }
-const init=run(['init','--library','--assistants'])
+const init=run(['init','--library','--assistants','--no-index'])
 cli=path.join(cwd,'.research-memory/tool/bin/research-memory.js')
 for(const file of ['README.md','sample.json'])fs.copyFileSync(new URL(file,import.meta.url),path.join(cwd,file),fs.constants.COPYFILE_EXCL)
 const topic='数字化与创新'

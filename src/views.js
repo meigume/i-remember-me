@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { inside, atomic, hash, problems } from './files.js'
+import { inside, atomic, hash, problems, hub } from './files.js'
 import {libraryPages} from './library.js'
+import {writeMirror,localSummaries} from './mirror.js'
 
 const titles={summary:'进度',rule:'规则',scope:'范围',method:'处理方法',check:'验证',change:'本次变化',next:'限制与下一步'}
 const labels={current:'现行',parallel:'平行',history:'历史',trial:'试算',delivery:'交付'}
@@ -23,8 +24,9 @@ function trace(id) {
   return ['<details><summary>追溯信息</summary>','','内部记录 v'+id,'','</details>','']
 }
 // 远端只使用经审核的共享字段。禁止用本地事项名补全未共享的引用。
-export function pages(rows, risk) {
+export function pages(rows, risk, paired=false) {
   const publicRows=rows.filter(r=>r.share)
+  if(hub)assert(!publicRows.some(r=>hub.privateTopics.includes(r.topic)||hub.restricted?.has(r.topic)),'已有摘要与本机隐私规则冲突，暂停同步')
   const byId=new Map(publicRows.map(r=>[r.id,r]))
   const progress=['# 研究进度',''], rules=['# 数据处理规则','']
   const docs={}
@@ -43,6 +45,19 @@ export function pages(rows, risk) {
     if (refs.length) body.push('引用 '+refs.join(' · '),'')
     body.push(...trace(id))
     docs[name]=body.join('\n')
+  }
+  if(paired){
+    // 只传递核准的摘要、固定分类与已公开的内部引用，禁止展开完整记录。
+    const safe=publicRows.map(r=>({
+      id:r.id,edition:r.edition,topic:'摘要',item:r.share.title,
+      summary:r.share.summary,rule:r.share.rule,next:r.share.next,
+      tags:r.tags,depends:r.depends.filter(id=>byId.has(id))
+    }))
+    const sections=libraryPages(safe,risk)
+    for(const [file,body] of Object.entries(sections)){
+      docs[file.replace('library/','sections/')]=body
+    }
+    progress.splice(2,0,'[六栏知识库](sections/README.md) · [处理规则](rules.md)','')
   }
   return {'README.md':progress.join('\n'),'rules.md':rules.join('\n'),...docs}
 }
@@ -91,5 +106,9 @@ export function render(rows, tags, library=false) {
     atomic(file,body)
   }
   atomic(manifest,JSON.stringify(next))
-  return { pages:Object.keys(next).length, warnings:risk.size,...(library?{library:'.research-memory/views/library/README.md'}:{}) }
+  if(library==='paired'){
+    writeMirror(pages(rows,risk,true))
+    localSummaries(rows,true)
+  }
+  return { pages:Object.keys(next).length, warnings:risk.size,...(library?{library:hub?inside('views/library/README.md'):'.research-memory/views/library/README.md'}:{}) }
 }

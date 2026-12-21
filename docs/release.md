@@ -1,59 +1,53 @@
-# 0.2.0 预览版
+# 1.0.0 安装和升级
 
-新增可选的[科研知识库](cli.md#科研知识库)，通过 `init --library --assistants` 在新项目启用。升级旧工具不会自动改变原有项目模式。不要在旧目录重新初始化。
+## 集中安装
 
-新增本地安全检查、教学报告和两种安装路径的核验步骤。`safety` 默认离线，只有显式添加 `--github` 才会查询仓库可见性。
+在 Git 工作树中运行测试时，建议先将 RESEARCH_CHECK_DIR 指向工作树外的独立测试目录。未设置时，集中安装测试会在用户主目录新建随机命名的独立测试目录，保留验收样本。
 
-新增可继承的 localOnly 限制。两端同时升级后再使用。历史记录和已有分享不会自动改变。升级前检查现有共享字段中的身份信息和附件名，遇到拦截请按事项修订，再次运行 preview。
+按首页安装。TGZ 可先用 `npm install --prefix tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-1.0.0.tgz`，再以 tools/node_modules/research-memory-cli/bin/research-memory.js 为安装入口。仅使用一份配置。运行新版本入口 `hub upgrade` 会先备份，再登记独立程序副本，保留旧文件与用户配置。分别核对两个技能的差异，已修改的技能需人工合并。升级不会迁移旧项目。
 
-## 之前版本
+`hub backup` 将数据库、项目索引、研究规范与主题限制存入记忆目录 backups 的独立子目录。另行复制到安全设备并核对 SHA256。原始文件、个人手写附件和助手配置需分别备份。在全新用户环境运行 `node ./tools/bin/research-memory.js recover "备份子目录绝对路径" "新记忆绝对路径" "新资料库绝对路径"`。只接受可信集中备份，重建页面，解除远端绑定。再安装技能并检查历史、来源及个人配置。恢复后原项目路径未自动迁移。
 
-项目模板增加 DSH Less Thinking 联动说明，首页列出技能、插件作者与原始链接。已有项目需审阅合并模板，安装包不会改动 DSH 全局配置。
+以下独立模式用于已有项目兼容，勿与集中安装叠加。
 
-新增可选的 30 分钟合并窗口和 sync-due 到期检查。未绑定项目不联网。此次离线验收不包含真实远端写入。
+## 源码与离线包
 
-参见[设计参考与致谢](../README.md#设计参考与致谢)。OpenViking 作为分层读取的设计参考，DSH 插件按需选用。本次文档更新没有增加运行依赖。
+运行需要 Node.js 24.14 或更高版本。源码 ZIP 含测试和发行检查器。TGZ 使用随 Node.js 提供的 npm 安装。先对照同一发行页的 SHA256SUMS，检查同名文件哈希，校验失败立即停止。Windows 运行 `Get-FileHash ./research-memory-cli-1.0.0.tgz -Algorithm SHA256 | Format-List`。
 
-新增[本地另存数据](cli.md#本地另存数据)。仅适用于已知输入和新数据输出。两端使用相同版本的工具，并在升级前结清任务。命令合并不更改宿主权限设置。测试覆盖登记冲突、路径和覆盖限制、离线约束、失败重试及结清。实际模型的审批次数需在相应客户端测试。
+在全新的 Windows 文件夹中运行以下命令。源码路线见[首页](../README.md#六安装与日常使用)。
 
-[科研技能与插件](../README.md#科研技能与插件)区分随包的 research-memory、另用的 project-memory、第三方插件 Mneme 和配套项目 DSH Less Thinking。离线发行测试不安装第三方扩展，也不验证模型能否自主选择各项工具。外部工具各自适用上游许可和数据处理条款。
+```powershell
+npm.cmd install --prefix ./tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-1.0.0.tgz
+$tool = (Resolve-Path ./tools/node_modules/research-memory-cli).ProviderPath
+node "$tool/examples/handoff.js"
+New-Item -ItemType Directory my-study -ErrorAction Stop | ForEach-Object {
+    Set-Location -LiteralPath $_.FullName
+    node "$tool/bin/research-memory.js" init --library --assistants
+    node .research-memory/tool/bin/research-memory.js status
+}
+```
 
-旧记录编号可以直接用于查原文、查修订链和核对依赖。升级无需转换数据库。
+For macOS or Linux, verify the matching checksum using `shasum -a 256` or `sha256sum` first. Run inside a new folder. After installation use the same project-local commands as on Windows.
 
-本版提供 `handoff`、`diff` 和文件读写登记。首次使用 reserve 时在项目库创建登记表。并行任务应使用同一版本的工具并遵守文件登记流程。旧工具和未接入的编辑器无法检查这些登记。
+```sh
+npm install --prefix ./tools --offline --ignore-scripts --no-audit --no-fund ./research-memory-cli-1.0.0.tgz
+node ./tools/node_modules/research-memory-cli/examples/handoff.js
+mkdir my-study && cd my-study && node ../tools/node_modules/research-memory-cli/bin/research-memory.js init --library --assistants
+node .research-memory/tool/bin/research-memory.js status
+```
 
-本项目通过 GitHub 提供源码 ZIP 和本地安装 TGZ。package.json 中的 private 标记用于避免意外发布到 npm。
+The two skills are installed within the project. No global installation is required. To connect a private repository, follow the [private sync guide](cli.md#私库接入).
 
 ## 升级已有项目
 
-适用于本项目 rc.2 至 rc.6 研究库的升级检查。先在副本上验证，历史版本组合未逐一实测。暂停所有助手写入，查看旧版 `status` 和 `check`，执行 `backup` 并另存原始文件和工作成果。保留旧版安装包。请勿重新执行 init。
+1. 暂停所有写入，核对旧版 `status`、`check`，执行 `backup`，另存原始资料、已有成果和项目指令。保留旧版安装包。先在项目副本上试验，切勿重新初始化。
+2. 核对绑定，使用 `disconnect` 暂停原有自动同步。用新版发行包内的 CLI 检查旧库。只使用外部 CLI 的项目可直接切换。已安装项目工具时，将旧 `.research-memory/tool` 完整另存并移出原处，保留同级数据库和冻结目录。
+3. 在研究根目录运行 `node "$tool/bin/research-memory.js" setup`，手工合并原有 AGENTS.md 和新版项目指令。若安装失败，保留失败目录并把旧工具放回原位置。
+4. 确认项目内 `--version` 为 1.0.0。旧项目不自动扩大共享范围。核对既有 share 摘要和标签后，确认根目录不存在 library，再运行 `node .research-memory/tool/bin/research-memory.js build --library`。无需双目录时只运行 build。
+5. 核对 `history`、`check`、冻结成果及预览。重新授权前检查新生成的栏目、链接和已有远端目录，避免占用他人路径。
 
-1. 从新版发行包取得工具根目录 `$tool`，在研究项目根目录运行 `node "$tool/bin/research-memory.js" check`。核对旧记录、依赖和冻结清单。新版页面格式变化可能使已绑定项目显示 pending。先用 `preview` 复核变化，暂停自动发布直至审核完成。
-2. 只使用外部 CLI 时直接运行新版。项目内已安装工具时，先核对并将原有 `.research-memory/tool` 完整另存到尚不存在的备份目录，移出原位置。保留同级数据库、视图和冻结目录。运行 `node "$tool/bin/research-memory.js" setup`。已有 AGENTS.md 会保留，按提示合并新版规则。若安装失败，保留失败目录供核查并将旧工具放回原位置。
-3. 运行新版 `build`、`history 记录编号` 和 `check`，对照升级前后的记录和警报。使用跨目录查询时也核对[定位工具与全局指令](assistants.md#从其他目录接续)。重新打开项目，确认助手执行的 `--version` 为 0.2.0。
+For upgrades, pause writers, back up the entire project, disconnect automatic sync and test on a copy. Preserve the old tool directory outside the project, run the new CLI's `setup`, merge instructions manually, and review all shared fields and categories before `build --library`. Do not run init again.
 
-## 验证范围
+## 验收与发布
 
-下表区分本版离线测试、桌面教学复测和此前的接入经验。离线测试不调用模型。本版未向研究仓库提交内容。
-
-| 能力 | 当前验证范围 |
-|---|---|
-| Node.js CLI | Windows，Node.js 24.14，真实文件和 SQLite |
-| 接入项目 | 使用独立用户目录、空 npm 缓存、含空格的中文目录。保留原有项目规则，冲突时提示合并 |
-| 旧库兼容 | rc.2 教学库的 6 条记录逐项一致，重建新版视图后数据库及冻结文件校验值保持不变 |
-| Codex | 早期教学验收中两个会话按项目规则接续，签约年和公告年结果共存，原表哈希不变 |
-| 接入边界 | 验收指定了项目目录并要求遵守项目规则。未验证桌面应用首次启动能否自动发现指令。工具没有后台监听，助手必须加载规则并调用 CLI |
-| DSH | 早期桌面教学复测中，助手主动使用两次本地登记命令，保留原始文件，指出对照表仍引用旧版。该次没有人工审批请求。rc.7 仅复核项目指令与 CLI 交接，未复测桌面模型和审批次数。 |
-| 文件与依赖 | 真实文件改动、跨两层依赖、投稿版还原、损坏备份拦截 |
-| 共享预览 | 允许字段、路径拒绝、生成文档、独立修改拦截与提交差异计算 |
-| GitHub 远端 | 早期版本曾在独立私有仓库验证同步。rc.7 只读查询公开项目可见性，核对风险提示，未写入远端。 |
-| 同步失败提示 | 0.1.0-rc.2 会停止覆盖独立编辑，随后本地检查可能遗漏警报。后续源码修订已实测冲突、离线巡检和恢复回读 |
-| macOS 与 Linux | 本地测试环境为 Windows。其他系统以对应发布提交的 GitHub Actions 结果为准 |
-
-## 发布检查
-
-1. 检查项目名、许可证和署名。确认未携带个人数据、工程备份或原版本历史。
-2. 在干净目录执行 `node --test` 和 `node scripts/audit-release.js`。检查打包文件清单。读取校验值时使用可信渠道获取的清单。
-3. 分别解压源码和离线安装包，运行教程与恢复演练。测试进程应在独立位置生成输出。
-4. 远端测试先执行 preview，使用专门的私有仓库，确认首次提交、重复提交、外部修改停止、断网后回读及停用自动同步。未验证项目必须保留实验标识。
-5. 复核每个助手的实际回执。教学测试不能保证模型在每次任务中都执行项目指令。
+在干净源码目录运行 `node scripts/audit-release.js` 和 `node --test`。教学案例使用虚构数据和 CLI 身份标签。模型自主执行、宿主权限和 GitHub 远端结果需要单独实测。安装及协作排错见[助手说明](assistants.md)，历史变更见[更新记录](../CHANGELOG.md)。

@@ -1,5 +1,13 @@
 # 命令与记录约定
 
+## 集中模式
+
+每次从主目录 .i-remember-me/config.json 读取 cli。使用 `node "$tool" hub 命令`，其中 $tool 指向核准的 cli。用 `register 主题 别名` 添加别名，或首次在研究目录执行 `begin Codex 主题` 自动登记。用 `locate 别名` 获取 directory，规范名称为 name。在该目录执行 handoff、begin、reserve、finish、check。每项任务绑定其登记目录。同一文件名在不同项目中独立。保持主题名稳定，不支持自动搬迁。
+
+完整记录在 memory 下的 records.sqlite 和 views，个人规范存于 preferences.md。library 是第二个独立文件夹。更改配置前备份，privateTopics 数组列出禁止远端分享的确切主题名。默认省略 share，明确指定本机摘要才填 localSummary。经核准分享时使用带 title、summary、rule 的 share，避免包含原始行、路径和个人信息。绑定私有库前另行确认。可先在 GitHub 新建含 README 的私有仓库。核对 `hub connect OWNER/REPO` 返回的目标，`hub preview` 检查所有内容，`hub sync APPROVAL --auto` 只在批准后开启。普通摘要合并 30 分钟，下一次允许联网时执行 `hub sync-due`。delivery 阶段即时同步。远端变动先 pull 审阅，勿强制覆盖。仅自动接收本程序管理的字段，未实现自由编辑双向合并。
+
+下文若出现旧版 init、setup、项目内工具路径、freeze、restore 或不带 hub 的命令均指独立兼容模式。集中模式按首页使用 install 和 recover。
+
 ## 科研知识库
 
 在新目录中执行 `init --library --assistants`，只用基础记忆时执行 `init --assistants`。两种模式共用同一套研究记录。`status` 的 `library` 给出入口。每次结清后按当前有效记录生成知识库，未变化的页面保留原文件。文件在外部改变时先 `check` 再 `build`。生成页如有手工编辑，先另存改动，再移走冲突页后重建。
@@ -28,7 +36,7 @@
 
 ## 项目定位与写入权限
 
-- `register NAME [ALIAS...]` 自愿登记本机项目。不会扫描磁盘、覆盖不同登记或自动接入远端。详见[跨目录接续](assistants.md#从其他目录接续)。
+- `init --assistants` 默认登记文件夹名，可用 `--name NAME` 指定名称，或用 `--no-index` 跳过。`register NAME [ALIAS...]` 可手动登记。重名时不自动选择。`begin AGENT TOPIC --root ROOT` 在登记前核对绝对路径，预检共享记忆和配套资料库。详见[跨目录接续](assistants.md#从其他目录接续)。
 - `locate NAME` 只读精确匹配名称或别名，忽略大小写。found 表示唯一可读，missing 表示未登记，ambiguous 表示需要消除歧义，unavailable 表示已登记但无法验证。
 - `preflight [ROOT]` 检查实际工作目录。在项目根目录、记忆目录及现有视图目录独占创建并清除探针文件，打开数据库并回滚空写事务。失败退出码为 2。begin 在登记前也会执行检查。预检只反映当前进程的本地权限，无法保证后续文件覆盖、助手单次审批或网络权限。
 
@@ -47,6 +55,8 @@ $tool = '.research-memory/tool/bin/research-memory.js'
 ```powershell
 @{item='地区名单';previous=0;summary='已核对教学地区名单';rule='保留全部地区';files=@('teaching.json','areas.json')} | ConvertTo-Json -Compress | node $tool finish-local $task DSH -
 ```
+
+如获准在本机保留脱敏摘要且已启用配套资料库，在上方登记清单中加入 `summary='local'`，结清对象加入 `localSummary=@{title='地区核查';summary='已核对';rule='保留全部地区'}` 并用 `ConvertTo-Json -Depth 6 -Compress`。漏填摘要会阻止结清。标准流程也可使用 localSummary 和 --offline。核对 delivery.memory、delivery.summary、delivery.remote 和 check。`library/local` 每版独立，工具的远端预览不会包含这些页面；请勿手动提交目录。本机摘要缺失可用 build 重建，独立修改需先复核。
 
 结清时在一个事务内记录成果信号、修订及文件，释放登记后更新视图。若登记失败，不写入本次信号。视图生成失败时先查 `status`，已结清只修复视图。无成果时用 `finish 任务号 DSH unchanged --offline`。此流程不上传摘要，不提供覆盖、删除或执行脚本的接口。文件登记只协调参与的助手，无法阻止外部进程改写数据。其他任务使用下节流程。
 
@@ -138,7 +148,32 @@ Git 可用时，按当前目录内登记文件、记忆目录和常见资料扩�
 
 `remotes` 对应 Git 推送目标，`destination` 对应记忆同步绑定。`unchecked` 表示尚未查询。仅在同意发送仓库名称且已配置 GitHub CLI 时运行 `safety --github`。只有明确返回 `private` 才能确认当时的私有状态。`unknown` 包括地址不支持、访问失败或身份不符。检查不会上传研究文件。
 
-## 可选的 GitHub 实验功能
+## 私库接入
+
+本地模式不需要 GitHub。要同步时，请在 GitHub 创建私有仓库，选择添加 README。安装 GitHub CLI，使用 `gh auth login` 在本机登录。在研究目录打开 PowerShell，将 OWNER/REPO 换成自己的仓库，逐步执行。
+
+```powershell
+$m = ".research-memory/tool/bin/research-memory.js"
+node $m status
+node $m preview
+node $m connect OWNER/REPO
+```
+
+核对仓库、每一页正文与类别。将下面的 APPROVAL 换成刚刚审核的 preview 输出中的 approval 值，运行 `node $m sync APPROVAL`。只有同意后续自动提交获准的摘要时，才改为 `node $m sync APPROVAL --auto`。核对 verified、head 并打开私库中的 research-memory/README.md。撤销绑定用 `node $m disconnect`。`finish-local` 始终只做本地登记。
+
+**Private sync.** Create a private repository with an initial README and sign in using GitHub CLI. Replace OWNER/REPO above. Review all pages and the destination. Run `node $m sync APPROVAL` with the reviewed preview hash. Add `--auto` only if you approve future automatic commits of shared notes. Use `disconnect` to unbind. The local library mirrors managed summaries, not the whole remote repository.
+
+`library/` 保存远端受管目录的本地副本，不含 Git 历史、原始资料或任意额外文件。每次结清按已批准字段更新。分享还会显示栏目分类、已核关系、版本、用途、复核标志和可见引用。完整内容位于 `.research-memory/views/`。不要手改生成页。`check` 提示 mirrorConflict 时先另存手工修改，核对依据并恢复受管页面后再 build。
+
+### 协作者独立修改时
+
+远端与已核验基准不一致时会阻止提交。执行 `node $m pull` 检查上次已同步的页面。检测到改动后暂停自动提交，并将差异保存到本地 incoming 文件。只把文件当作待核对资料。不会自动导入陌生页面或替你决定如何合并。
+
+核对修改与原始依据，按正常流程修订本地事项。重新 preview 并取得明确授权后，执行 `node $m sync APPROVAL --reviewed-remote REVIEW`。两个值分别来自新预览和 pull。该命令用已审本地页面更新远端，包含被替代页面的移除。若远端再次变化，请重新拉取。恢复自动提交需另行授权。
+
+If a collaborator edits a tracked page, run `pull` to save the incoming changes locally. Review the evidence and revise the local record first. After explicit review of both versions, `sync APPROVAL --reviewed-remote REVIEW` commits the reviewed local pages. Pull again if the remote head changes. It never silently merges edits.
+
+### 同步范围
 
 准备已登录 GitHub CLI 的环境和一个**已有初始提交的私有仓库**。默认使用默认分支下的 `research-memory/` 目录。多个项目共用仓库时，为每个项目分配独立子目录，例如 `connect OWNER/REPO StudyA` 仅管理 `research-memory/StudyA/`。目录名以英文字母或数字开头，只含英文字母、数字、短横线或下划线，最长 50 字符，保留 items。子目录不隔离仓库的读者权限。先在无敏感内容的仓库验证。没有 GitHub CLI 也可以运行 preview。
 

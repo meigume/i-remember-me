@@ -1,5 +1,13 @@
 # 让助手使用同一份研究库
 
+## 集中版
+
+先按首页建立两个目录。每个助手在其支持的全局技能目录安装一次，共享同一技能目录时只需安装一次。遇已有同名技能请先比对差异，保留定制，切勿自动替换。在全局指令中加入以下约定，重开会话。
+
+> 研究、阅读、想法整理和接续时先读 project-memory 与 research-memory。读取用户主目录下 .i-remember-me/config.json，确认程序来源，使用 node "配置中的 cli" hub locate "研究名称"。仅采纳唯一命中。读取 status 和 preferences，原有项目按返回的目录和名称工作。只读不写，敏感操作保留审批。结清后核对完整记录、获准摘要和远端状态。不要在每个项目重复初始化。
+
+技能发现和审批由客户端控制。以下项目内安装、索引脚本和 setup 为旧版兼容说明，集中模式不使用。
+
 ## 与 DSH Less Thinking 配合
 
 新建项目后检查根目录 AGENTS.md 中是否出现“普通故障”和“研究接续”。已有项目按下文升级，保留自己的指令。可先阅读 [DSH Less Thinking 的配套规则](https://github.com/meigume/dsh-lessthinking)（`prompts/RULES.md`），无需安装插件。
@@ -10,7 +18,7 @@
 
 在工作目录选择器打开项目根目录，重新建立会话。只在消息中贴路径不会切换会话的权限范围。对于明确输入和新增数据文件的离线任务，可按[本地另存数据](cli.md#本地另存数据)把五个记忆操作合成两次调用。先复算、检查空值，最后独占新建文件。让宿主独立审查命令。不要为减少提示而关闭审批或允许任意脚本。实际提示次数由客户端、模式和任务决定。
 
-建议从[首页教程](../README.md#第一次让-ai-维护研究记录)开始。新项目执行 `init --assistants`。已初始化的本工具项目使用外部发行包中的命令 `node "$tool/bin/research-memory.js" setup`。在项目目录中运行，`$tool` 指向发行包根目录。项目工具会固定为接入时的版本，外部重新安装不会替换项目工具。
+建议从[首页教程](../README.md#六安装与日常使用)开始。新项目执行 `init --library --assistants`。项目内两项技能通过 AGENTS.md 引用，均位于 `.research-memory/tool/skills/`。已初始化的项目先按[升级步骤](release.md)检查版本。项目工具固定为接入时的版本，外部重新安装不会替换项目工具。
 
 - `created` 表示已创建项目指令，`unchanged` 表示已有指令内容一致。重新打开项目，确认助手能读取根目录的 `AGENTS.md`，允许本地命令和项目内写入。
 - `merge-required` 表示保留了现有指令。打开 `.research-memory/tool/adapters/project.md`，审核后将适用内容手动合并到原指令。工具只比较完整文件，手动合并后再次运行仍可能提示合并。请检查实际任务回执。
@@ -19,12 +27,11 @@
 
 ## 从其他目录接续
 
-这项设置可选。先在已初始化的项目根目录登记名称和别名。第一次使用时，将经过核对的独立查询工具复制到用户目录。以下命令使用 PowerShell。
+新项目用 `init --library --assistants --name 年度研究`。省略名称时使用文件夹名，附加 `--no-index` 可跳过登记。首次登记会安装本机查询工具，保留已有工具，请先核实其来源与兼容性。旧项目可用新版工具从项目根目录手动登记。以下命令使用 PowerShell。
 
 ```powershell
 node .research-memory/tool/bin/research-memory.js register StudyA 年度研究
-$locator = "$HOME/.research-memory-index/locator-rc3.mjs"
-[IO.File]::Copy((Resolve-Path .research-memory/tool/src/projects.mjs).Path, $locator, $false)
+$locator = "$HOME/.research-memory-index/projects.mjs"
 node $locator locate StudyA
 ```
 
@@ -32,7 +39,9 @@ node $locator locate StudyA
 
 将下面的规则加入各助手的全局指令，打开新会话验证。助手需要有读取索引、加载指令和执行 Node.js 的能力。
 
-> 接续时单独提取项目编号或名称，执行 `node "$HOME/.research-memory-index/locator-rc3.mjs" locate "项目名称"`。仅当返回 found 且符合用户目标时采用 matches[0].root，先读取该项目的 AGENTS.md 和技能。可写任务在目标根目录执行 `node "$HOME/.research-memory-index/locator-rc3.mjs" preflight "定位得到的绝对路径"`。失败时报告具体位置并申请最小必要权限，通过后按项目规则登记及结清。只读任务不预检、不登记。用户未授权的项目不得同步。
+> 听到“接着做”“沿用上次”等请求时，提取项目名，执行 `node "$HOME/.research-memory-index/projects.mjs" locate "项目名称"`。仅在 found 且目标相符时使用 matches[0].root，核实工具来源并读取该项目的 AGENTS.md 和技能，无需再询问目录。重名、失效或未找到时先澄清，勿搜索全盘。只读任务不登记。可写任务在项目根目录按项目指令执行 begin，附加 `--root "定位得到的绝对路径"`。若权限不足，尽量一次申请本次任务所需的项目目录权限。保留敏感操作审批。
+
+桌面复测时从无关目录新建会话，只给项目名和研究问题。核对查询、历史读取、新成果的依据、两个文件夹的实际变化。分开统计审批请求与对话澄清。命令测试无法预言客户端会弹出多少次确认。
 
 ## 手动接入与手动记录
 
