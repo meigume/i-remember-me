@@ -93,4 +93,20 @@ node .research-memory/tool/bin/research-memory.js status
 
 ## 定期巡检
 
-在系统计划任务中设置每日运行 `research-memory daily`，工作目录选择研究项目。运行账号需要读写项目的权限。如果使用源码，选择 Node 为程序，参数为 CLI 绝对路径和 `daily`。在计划任务中使用绝对路径。结果写入 `.research-memory/health.json`，异常退出码为 2。可由本地调度器根据非零退出码通知。不会自行创建计划任务或发送消息。
+需要定期巡检时，可自行设置每日一次的系统计划任务。集中安装用 `research-memory hub daily`，项目内安装用 `research-memory daily`。使用安装时的账号，工作目录选可读写的研究项目目录。只做本地巡检时在命令末尾加 `--offline`。工具不会自行创建计划任务或发送消息。
+
+### Windows 无窗口运行
+
+在登录桌面直接启动 Node 可能弹出终端。计划任务的「隐藏」选项不能防止弹窗。已安装 Python 3.8 或更高版本的用户可以按下表配置，Python 仅用于无窗口启动。修改已有任务前先导出 XML，保留原触发器、账户和工作目录。
+
+| 任务计划程序中的字段 | 填写内容 |
+| --- | --- |
+| 程序或脚本 | 本机可信的 `pythonw.exe` 绝对路径 |
+| 添加参数 | 复制下方整行，将两个示例路径换成实际绝对路径。项目内安装删去 `hub` |
+| 起始于 | 研究项目的绝对路径，不加引号 |
+
+```text
+-I -B -c "import subprocess,sys;sys.exit(subprocess.call(sys.argv[1:],creationflags=subprocess.CREATE_NO_WINDOW,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))" "<node.exe 的绝对路径>" "<bin 下 research-memory.js 的绝对路径>" hub daily --offline
+```
+
+先手动运行一次任务，确认没有弹窗、上次运行结果为 0，并核对集中共享记忆文件夹内的 `health.json` 更新时间。项目内安装查看 `.research-memory/health.json`。启动器保留原命令的退出码，2 表示巡检有提醒，其他非零结果也应排查。仅在已授权自动同步且希望巡检时联网的情况下移除 `--offline`。

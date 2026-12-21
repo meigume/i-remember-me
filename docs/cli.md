@@ -1,5 +1,11 @@
 # 命令与记录约定
 
+## 复核来源变化
+
+执行 `check`，按 risks 中的记录编号、文件名及新摘要核对原件、处理规则、结果和下游。确认统计口径不变后，执行 `review-source AGENT INPUT.json`。集中安装在命令前加 `hub`。输入含 id（当前记录编号）、file（登记的相对路径）、sha（本次检查给出的完整摘要）、outcome 和 reason（复核依据）。口径不变用 `unchanged`，复算条件变化但历史结论仍适用时用 `limited`。统计规则改变时修订研究记录，证据不足时保留警告。
+
+用 `source-reviews` 查看本地历史，`check` 的 reviewed 只列当前命中的回执。重复登记相同判断不新增记录。再次变更、文件缺失和不可读取会重新提示。回执保存在本地数据库，不上传说明，不改原始指纹、依赖或冻结要求。复核后执行 `build` 刷新可读页面，私库仍按原有授权同步。
+
 ## 集中模式
 
 每次从主目录 .i-remember-me/config.json 读取 cli。使用 `node "$tool" hub 命令`，其中 $tool 指向核准的 cli。用 `register 主题 别名` 添加别名，或首次在研究目录执行 `begin Codex 主题` 自动登记。用 `locate 别名` 获取 directory，规范名称为 name。在该目录执行 handoff、begin、reserve、finish、check。每项任务绑定其登记目录。同一文件名在不同项目中独立。保持主题名稳定，不支持自动搬迁。

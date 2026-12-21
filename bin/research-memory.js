@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
+import {reviewSource} from '../src/store.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
@@ -28,6 +29,7 @@ const help = [
   'finish TASK AGENT INPUT.json|-|unchanged [--offline|--defer-sync]',
   'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
   'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
+  'review-source AGENT INPUT.json|- | source-reviews',
   'preview | connect OWNER/REPO [FOLDER] | sync APPROVAL [--auto] | sync-due | disconnect',
   'pull | sync APPROVAL --reviewed-remote REVIEW | build --library',
   'Use init --assistants for a new study, setup for an existing database. Remote publication is disabled by default.'
@@ -110,7 +112,8 @@ function verifyMemoryPages(rows){
 }
 function check(db) {
   const versions=verifyDB(db)
-  const risks=Object.fromEntries(problems(current(db)))
+  const reviewed=[]
+  const risks=Object.fromEntries(problems(current(db),reviewed))
   const overdue=db.prepare('SELECT id,agent,topic FROM task WHERE closed IS NULL AND started<?').all(new Date(Date.now()-86400000).toISOString())
   const snapshots=db.prepare('SELECT name FROM frozen').all().map(x=>verify(db,x.name))
   const unmatched=audit(db).flatMap(a=>a.unmatched.map(s=>({...s,agent:a.agent})))
@@ -124,7 +127,7 @@ function check(db) {
   let memoryConflict=false
   try {verifyMemoryPages(current(db))}catch{memoryConflict=true}
   const alerts=Object.keys(risks).length+overdue.length+unmatched.length+Number(pending)+Number(mirrorConflict)+Number(memoryConflict)
-  return {versions,risks,overdue,unmatched,pending,mirrorConflict,memoryConflict,snapshots,alerts}
+  return {versions,risks,reviewed,overdue,unmatched,pending,mirrorConflict,memoryConflict,snapshots,alerts}
 }
 // 旧笔记中的编号仅用于追溯。写入参数、任务号和成果版次仍须使用数字。
 function recordId(value) {
@@ -174,6 +177,14 @@ function run(db,cmd,args) {
   const size=(n,max=n)=>assert(args.length>=n && args.length<=max,'参数数量不符，请查看 --help')
   const build=()=>lock(()=>render(current(db),tags(db),state(db,'library')))
   switch(cmd) {
+    case 'source-reviews':
+      size(0)
+      return state(db,'sourceReviews')??[]
+    case 'review-source': {
+      size(2)
+      const input=readInput(b)
+      return lock(()=>reviewSource(db,a,input))
+    }
     case 'register':
       assert(hub);size(1,16)
       return lock(()=>registerAt(db,a,args.slice(1)))

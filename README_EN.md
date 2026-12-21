@@ -8,7 +8,9 @@ I remember why three rows disappeared, which year I used and which table to reru
 
 Codex today, DSH tomorrow, another compatible assistant next month. Your research memory stays with you.
 
-> **v1.0.0 stable** · Start offline. Private sync is optional. Codex and DSH completed a handoff in an isolated teaching workspace. This guide includes design goals. See chapter 28 for verified scope.
+> **v1.0.1 stable** · Start offline. Private sync is optional. Codex and DSH completed a handoff in an isolated teaching workspace. This guide includes design goals. See chapter 28 for verified scope.
+
+Review a source change once. `check` shows the decision and alerts you again if the file changes. [Review instructions](docs/cli.md)
 
 [中文](README.md) · [Install](#2-getting-started) · [Status](#28-verification-and-limits) · [MIT](LICENSE)
 
@@ -114,7 +116,7 @@ The animation uses [legacy CLI examples](examples/handoff.js), fictional data an
 
 Download the package and checksum list from the same release. Verify SHA256 before installation.
 
-[Source ZIP v1.0.0](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/research-memory-1.0.0-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/research-memory-cli-1.0.0.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/SHA256SUMS-1.0.0.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.0.0) · [中文](README.md)
+[Source ZIP v1.0.1](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-1.0.1-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-cli-1.0.1.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/SHA256SUMS-1.0.1.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.0.1) · [中文](README.md)
 
 ### 7 Installation and manual setup
 
@@ -152,14 +154,14 @@ Install [Node.js](https://nodejs.org/en/download) 24.14 or newer. Place the ZIP 
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-1.0.0-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.0.txt
+Get-FileHash ./research-memory-1.0.1-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.1.txt
 ```
 
 Continue only if the matching hash agrees. This example creates two new folders in your home. Replace the last path with an existing global skills folder recognized by your client. Repeat that line for each distinct skills directory.
 
 ```powershell
-Expand-Archive ./research-memory-1.0.0-source.zip ./tools -ErrorAction Stop
+Expand-Archive ./research-memory-1.0.1-source.zip ./tools -ErrorAction Stop
 node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
 if ($LASTEXITCODE) { throw "Install stopped" }
 $cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json

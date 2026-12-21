@@ -8,7 +8,9 @@
 
 今天用 Codex，明天用 DSH，一个月后换一个新的 AI 助手，你的研究依然可以继续。AI 助手可以更换，积累的研究记忆始终属于你。
 
-> **v1.0.0 正式版** · 可离线起步，私库可选。Codex 与 DSH 已在隔离教学工作区完成研究接续。下文包含设计目标，当前支持范围见第 28 章。
+> **v1.0.1 正式版** · 可离线起步，私库可选。Codex 与 DSH 已在隔离教学工作区完成研究接续。下文包含设计目标，当前支持范围见第 28 章。
+
+来源文件改过一次，核实后就不用反复确认。`check` 显示复核状态，文件再变会重新提醒。[查看复核步骤](docs/cli.md)
 
 [English](README_EN.md) · [安装](#2-开始使用) · [功能状态](#28-验收情况与功能边界) · [MIT](LICENSE)
 
@@ -114,7 +116,7 @@ flowchart TD
 
 请下载同一版本的安装包和校验清单，核对 SHA256 后再安装。
 
-[下载 v1.0.0 源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/research-memory-1.0.0-source.zip) · [离线包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/research-memory-cli-1.0.0.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v1.0.0/SHA256SUMS-1.0.0.txt) · [发行页](https://github.com/meigume/i-remember-me/releases/tag/v1.0.0) · [English](README_EN.md)
+[下载 v1.0.1 源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-1.0.1-source.zip) · [离线包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-cli-1.0.1.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/SHA256SUMS-1.0.1.txt) · [发行页](https://github.com/meigume/i-remember-me/releases/tag/v1.0.1) · [English](README_EN.md)
 
 ### 7 安装流程与手动安装
 
@@ -152,14 +154,14 @@ flowchart TD
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-1.0.0-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.0.txt
+Get-FileHash ./research-memory-1.0.1-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.1.txt
 ```
 
 仅在哈希与同名行一致后继续。示例在用户主目录下建立两个新目录。将最后一条命令中的路径换成客户端实际使用的、已存在的全局 skills 目录。每个不同的技能目录执行一次。
 
 ```powershell
-Expand-Archive ./research-memory-1.0.0-source.zip ./tools -ErrorAction Stop
+Expand-Archive ./research-memory-1.0.1-source.zip ./tools -ErrorAction Stop
 node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
 if ($LASTEXITCODE) { throw "Install stopped" }
 $cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json

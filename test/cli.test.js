@@ -66,6 +66,29 @@ test('共用两处存储，隔离同名来源，跨助手接续及冲突保护',
   run('A',['status'],undefined,1)
   assert(!fs.existsSync(lib))
 })
+test('按版本和文件复核，重复读取不报警，后续变化再次传递至下游',()=>{
+  const {folder,run}=central()
+  const file='measure.csv', source=folder('A/'+file)
+  fs.writeFileSync(source,'count\n3\n')
+  for(const [where,agent,item,refs] of [['A','Codex','样本',[]],['B','DSH','统计',[1]]]){
+    const t=run(where,['begin',agent,'教学'+where])
+    run(where,['finish',t.task,agent,'-','--offline'],{...record,item,depends:refs,files:refs.length?[]:[file]})
+  }
+  fs.appendFileSync(source,'\n')
+  const sha=run('B',['check'],undefined,2).risks[1][0].sha
+  const note={id:1,file,sha,outcome:'limited',reason:'空行不影响计数，复算需跳过空行'}
+  run('B',['review-source','DSH','-'],{...note,outcome:'unknown'},1)
+  assert(run('B',['review-source','DSH','-'],note).added)
+  assert(!run('A',['review-source','Codex','-'],note).added)
+  assert.equal(run('B',['source-reviews']).length,1)
+  assert.equal(run('A',['check']).reviewed[0].outcome,'limited')
+  assert.equal(run('B',['check']).alerts,0)
+  fs.appendFileSync(source,'4\n')
+  run('B',['review-source','DSH','-'],note,1)
+  assert.equal(run('B',['check'],undefined,2).risks[2][0].upstream,1)
+  fs.renameSync(source,source+'.saved')
+  assert.equal(run('A',['check'],undefined,2).risks[1][0].issue,'missing')
+})
 test('全局技能不覆盖定制，隐私拒绝，集中备份恢复至全新用户并断开远端',()=>{
   const {folder,init,run,mem,install,call}=central()
   const installed=run('A',['skills',folder('skills')])

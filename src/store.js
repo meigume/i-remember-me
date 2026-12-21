@@ -67,7 +67,35 @@ function unpack(r) {
 const numbered = `SELECT r.*, (SELECT count(*) FROM record p
   WHERE p.topic=r.topic AND p.item=r.item AND p.id<=r.id) AS edition FROM record r`
 export const detail = (db, id) => unpack(db.prepare(numbered+' WHERE r.id=?').get(number(id)))
-export const current = db => db.prepare(numbered+' WHERE r.id IN (SELECT max(id) FROM record GROUP BY topic,item) ORDER BY r.id').all().map(unpack)
+export function current(db){
+  const rows=db.prepare(numbered+' WHERE r.id IN (SELECT max(id) FROM record GROUP BY topic,item) ORDER BY r.id').all().map(unpack)
+  const byId=new Map(rows.map(r=>[r.id,r]))
+  for(const review of state(db,'sourceReviews')??[]){
+    const row=byId.get(review.id)
+    if(!row)continue
+    // 回执仅用于本次核查，不混入版本正文、冻结清单或共享摘要。
+    if(!row.reviews)Object.defineProperty(row,'reviews',{value:new Map()})
+    row.reviews.set(review.file,review)
+  }
+  return rows
+}
+export function reviewSource(db,agent,{id,file,sha,outcome,reason}){
+  validateText(agent,60)
+  validateText(reason,300)
+  assert(['unchanged','limited'].includes(outcome),'请先核实口径和复算条件')
+  const row=current(db).find(r=>r.id===number(id))
+  const original=row?.files.find(f=>f.path===file)
+  assert(original,'请选择当前记录的已登记文件')
+  const observed=evidence(file,original.workspace)
+  assert(sha===observed.sha,'当前文件与复核时不一致')
+  const prior=row.reviews?.get(file)
+  if(prior?.sha===sha && prior.outcome===outcome && prior.reason===reason)return {added:false}
+  assert(prior || original.sha!==sha,'来源未改变')
+  const history=state(db,'sourceReviews')??[]
+  history.push({id:row.id,file,original:original.sha,sha,outcome,reason,agent,at:now()})
+  setState(db,'sourceReviews',history)
+  return {added:true}
+}
 export function edition(db,topic,item,n) {
   const row=db.prepare('SELECT id FROM record WHERE topic=? AND item=? ORDER BY id LIMIT 1 OFFSET ?').get(topic,item,number(n)-1)
   assert(row,'未找到指定主题、事项和版次')
@@ -94,9 +122,10 @@ export function handoff(db, topic, focus) {
   const chosen=[...new Set([...focused,...records])].slice(0,4)
   const linked=new Set(chosen.map(r=>r.id))
   for(const r of rows.slice().reverse())if(linked.has(r.id))for(const v of r.depends)linked.add(v)
-  const risk=problems(rows.filter(r=>linked.has(r.id)))
+  const reviewed=[]
+  const risk=problems(rows.filter(r=>linked.has(r.id)),reviewed)
   const recent=chosen.map(r=>({...compact(r),agent:r.agent,created:r.created,rule:r.rule,
-    files:r.files.map(f=>f.path),sample:r.sample,review:risk.get(r.id)??[],next:r.next}))
+    files:r.files.map(f=>f.path),sample:r.sample,review:risk.get(r.id)??[],reviewed:reviewed.filter(x=>x.id===r.id),next:r.next}))
   const next=risk.size?'核实有变化的文件或上游':recent.find(r=>r.next)?.next||'核对目标和来源'
   return {baseline:base,others,count:records.length,recent,lessons,next}
 }

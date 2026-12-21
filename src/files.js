@@ -75,7 +75,7 @@ export function readInput(file) {
   catch { throw Error('输入必须是 UTF-8 JSON') }
 }
 
-export function problems(records) {
+export function problems(records,reviewed=[]) {
   const seen = new Map()
   const current = new Set(records.map(r => r.id))
   const risk = new Map()
@@ -90,7 +90,12 @@ export function problems(records) {
         }
       }
       const now = seen.get(key)
-      if (now !== f.sha) reasons.push({ file: f.path, issue: now.length === 64 ? 'changed' : now })
+      const receipt=r.reviews?.get(f.path)
+      if(receipt && receipt.original===f.sha && receipt.sha===now && now.length===64){
+        reviewed.push({id:r.id,file:f.path,outcome:receipt.outcome})
+      }else if(receipt || now!==f.sha){
+        reasons.push({file:f.path,...(now.length===64?{issue:'changed',sha:now}:{issue:now})})
+      }
     }
     for (const id of r.depends) {
       if (!current.has(id) || risk.has(id)) reasons.push({ upstream: id, issue: current.has(id) ? 'review' : 'replaced' })
