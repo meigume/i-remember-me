@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict'
-import {reviewSource} from '../src/store.js'
+import {reviewSource,roster,requireAgent,configureAgent,checkSources} from '../src/store.js'
+import {skillStatus,windowsTask} from '../src/setup.js'
+import {queueStatus} from '../src/github.js'
 import fs from 'node:fs'
 import path from 'node:path'
 import {spawnSync} from 'node:child_process'
 import {init, open, number, begin, finish, handoff, compare, reserve, release, current, tags, detail, edition, compact, lookup, verifyDB, taskFor, now, state, setState, transaction, unique} from '../src/store.js'
 import {inside, local, hash, safeName, problems, readInput, json, atomic} from '../src/files.js'
-import {render} from '../src/views.js'
+import {render,validateShare} from '../src/views.js'
 import {freeze, verify, backup, restore, recoverCentral} from '../src/snapshot.js'
 import {connect, preview, sync, schedule, flushDue, pull} from '../src/github.js'
 import {setup,createHub,loadHub,upgradeCore,installSkills} from '../src/setup.js'
@@ -17,6 +19,8 @@ import {projectCommand,preflight} from '../src/projects.mjs'
 
 const help = [
   'Research Memory · Node.js 24.14+',
+  'hub assistants | hub assistant NAME enable|disable|link [ABS_SKILLS] | hub check-sources -',
+  'hub graph ID | hub sync-status | hub schedule daily|sync-due ABS_PYTHONW [--apply]',
   'install ABS_MEMORY ABS_LIBRARY | hub skills ABS_SKILLS | hub register TOPIC [ALIAS...] | hub locate TOPIC',
   'hub status | hub begin AGENT TOPIC | hub finish TASK AGENT - --offline | hub backup | hub upgrade',
   'safety [--github]  Check local Git exposure. Only --github queries GitHub visibility.',
@@ -94,12 +98,13 @@ function audit(db) {
   const cutoff=new Date(Date.now()-7*86400000).toISOString()
   const tasks=db.prepare('SELECT * FROM task WHERE started>=? OR closed IS NULL').all(cutoff)
   const events=db.prepare('SELECT * FROM signal WHERE at>=?').all(cutoff)
-  const agents=[...new Set([...tasks,...events].map(r=>r.agent))]
+  const agents=[...new Set([...tasks,...events,...(hub?roster(db).map(x=>({agent:x.name})):[])].map(r=>r.agent))]
   return agents.map(agent=>{
     const own=tasks.filter(t=>t.agent===agent)
     const writes=events.filter(e=>e.agent===agent)
     return {agent,started:own.filter(t=>t.started>=cutoff).length,open:own.filter(t=>!t.closed).map(t=>t.id),
       completed:own.filter(t=>t.closed).length,signals:writes.length,
+      unfinishedWrites:own.filter(t=>!t.closed&&(state(db,'intent:'+t.id)||writes.some(e=>e.task===t.id))).map(t=>t.id),
       unmatched:writes.filter(e=>e.task===null).map(e=>({at:e.at,topic:e.topic}))}
   })
 }
@@ -177,13 +182,33 @@ function run(db,cmd,args) {
   const size=(n,max=n)=>assert(args.length>=n && args.length<=max,'参数数量不符，请查看 --help')
   const build=()=>lock(()=>render(current(db),tags(db),state(db,'library')))
   switch(cmd) {
+    case 'assistants':
+      assert(hub);size(0)
+      return roster(db).map(({name,enabled,skills})=>({name,enabled,skills:skillStatus(skills)}))
+    case 'assistant':
+      assert(hub);size(2,3)
+      if(b==='link'){
+        assert(c&&path.isAbsolute(c)&&path.basename(c)==='skills'&&skillStatus(c)==='matched','请先核对两个技能及 skills 目录')
+      }else size(2)
+      return lock(()=>configureAgent(db,a,b,c))
+    case 'check-sources': {
+      size(1)
+      const {files,localSummary,share}=readInput(a)
+      assert(files?.length,'请列出来源文件')
+      if(localSummary!==undefined){
+        validateShare(localSummary)
+        assert(share==null&&Object.keys(localSummary).length===3,'本机摘要仅限独立事项的 title、summary、rule')
+      }
+      if(share!=null)validateShare(share)
+      return {checked:checkSources(files).length}
+    }
     case 'source-reviews':
       size(0)
       return state(db,'sourceReviews')??[]
     case 'review-source': {
       size(2)
       const input=readInput(b)
-      return lock(()=>reviewSource(db,a,input))
+      return lock(()=>{requireAgent(db,a);return reviewSource(db,a,input)})
     }
     case 'register':
       assert(hub);size(1,16)
@@ -318,6 +343,20 @@ function run(db,cmd,args) {
       return db.prepare('SELECT id,previous,created FROM record WHERE topic=? AND item=? ORDER BY id DESC').all(row.topic,row.item)
         .map((r,i,all)=>({...r,topic:row.topic,item:row.item,edition:all.length-i,tags:names.filter(t=>t.version===r.id).map(t=>t.name)}))
     }
+    case 'graph': {
+      size(1)
+      const selected=recordId(a),ids=new Set([selected]),edges=[],lines=['flowchart TD']
+      for(const id of ids){
+        const row=detail(db,id)
+        const label=[row.item,'#'+row.edition,row.agent].join(' · ').replace(/[^\p{L}\p{N} .·#_-]/gu,' ')
+        lines.push('  v'+id+'["'+label+'"]')
+        for(const parent of row.depends){
+          ids.add(parent)
+          edges.push('  v'+parent+' --> v'+id)
+        }
+      }
+      return {records:ids.size,mermaid:lines.concat(edges).join('\n')}
+    }
     case 'impact':
       size(1)
       return impact(db,recordId(a))
@@ -364,7 +403,7 @@ function run(db,cmd,args) {
     case 'signal':
       size(2)
       return lock(()=>{
-        safeName(a);safeName(b)
+        requireAgent(db,a);safeName(b)
         const t=db.prepare('SELECT id FROM task WHERE agent=? AND topic=? AND closed IS NULL ORDER BY id DESC LIMIT 1').get(a,b)
         db.prepare('INSERT INTO signal(agent,topic,at,task) VALUES(?,?,?,?)').run(a,b,now(),t?.id??null)
         return {registered:t?.id??null}
@@ -404,6 +443,18 @@ function run(db,cmd,args) {
     case 'connect':
       size(1,2)
       return lock(()=>connect(db,a,b))
+    case 'sync-status':
+      size(0)
+      return queueStatus(db)
+    case 'schedule':
+      assert(hub);size(2,3)
+      assert(args.length===2||c==='--apply')
+      if(a==='sync-due')assert(['idle','waiting','due'].includes(queueStatus(db).status),'请先核对私库自动同步授权')
+      return windowsTask(a,b,c==='--apply')
+    case 'scheduled':
+      assert(hub&&hub.cli===process.argv[1]&&hub.id===b&&['daily','sync-due'].includes(a),'升级后请重新核实计划任务入口与研究库身份')
+      size(2)
+      return run(db,a,a==='daily'?['--offline']:[])
     case 'sync-due':
       size(0)
       return flushDue(db)
@@ -501,7 +552,7 @@ function main([cmd,...args]) {
     assert.equal(args.length,2)
     return console.log(json(restore(...args)))
   }
-  const db=open(cmd==='safety')
+  const db=open(['safety','check-sources','assistants','graph','sync-status','schedule'].includes(cmd))
   try { console.log(json(run(db,cmd,args))) }
   finally {db.close()}
 }

@@ -58,11 +58,21 @@ export function schedule(db) {
   setState(db,'github',{...config,due,reviewed:approval})
   return due
 }
+export function queueStatus(db){
+  const cfg=state(db,'github')
+  if(!cfg)return {status:'unbound',contacted:false}
+  const failed=cfg.verificationFailed||state(db,tracking(cfg))?.pending
+  const status=cfg.review?'review-remote':failed?'verify-first':!cfg.auto?'manual':!cfg.due?'idle':
+    !Number.isFinite(Date.parse(cfg.due))||cfg.reviewed!==preview(db).approval?'review-local':
+    Date.now()<Date.parse(cfg.due)?'waiting':'due'
+  return {status,due:cfg.due,contacted:false}
+}
 export function flushDue(db) {
   const config=state(db,'github')
   if(!config?.due)return {queued:false,contacted:false}
   assert(Number.isFinite(Date.parse(config.due)),'到期时间无效，请先手动复核')
   assert(config.auto && !config.verificationFailed,'上次同步未核验，请先手动复核')
+  assert(!state(db,tracking(config))?.pending,'提交结果待核验，请检查远端再手动同步')
   assert(config.reviewed===preview(db).approval,'待发内容已变化，请重新预览')
   if(Date.now()<Date.parse(config.due))return {queued:true,due:config.due,contacted:false}
   return sync(db,config.reviewed,false,config)
@@ -126,6 +136,7 @@ export function sync(db,approval,auto=false,expected=null,review=null) {
   const config=state(db,'github')
   if(expected)assert.deepEqual(config,expected,'延后期间绑定已变化')
   assert(config,'请先绑定私有仓库')
+  if(approval==='auto')assert(!config.verificationFailed&&!config.review&&!state(db,tracking(config))?.pending,'先核对远端及 preview，再使用明确摘要指纹恢复')
   const {docs,approval:actual}=preview(db)
   if(state(db,'library')==='paired')checkMirror(docs)
   assert(!review||config.review===review&&approval===actual,'须核对 pull 的回执和本次预览')

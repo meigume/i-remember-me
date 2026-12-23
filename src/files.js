@@ -44,7 +44,7 @@ export function evidence(relative,base=root) {
   if(hub)assert(path.isAbsolute(base)&&path.relative(fs.realpathSync(base),base)==='','来源目录已变动')
   const file = local(relative,false,base)
   const before = fs.statSync(file, { bigint: true })
-  assert(before.isFile(), '来源必须是普通文件')
+  assert(before.isFile()&&before.nlink===1n, '来源必须是无硬链接的普通文件')
   const sha = digestFile(file)
   const after = fs.statSync(file, { bigint: true })
   assert(before.size === after.size && before.mtimeNs === after.mtimeNs && before.ino === after.ino, '核对期间来源已改变')
@@ -75,6 +75,19 @@ export function readInput(file) {
   catch { throw Error('输入必须是 UTF-8 JSON') }
 }
 
+// 仅识别分段追加的证据。旧规则是否被新段落修正，仍须核实。
+export function appended(f,receipt,sha){
+  const bytes=Number(receipt?receipt.bytes:f.bytes)
+  if(path.basename(f.path)!=='DECISIONS.md'||!Number.isSafeInteger(bytes)||bytes<1||sha?.length!==64)return false
+  try{
+    const file=local(f.path,false,f.workspace)
+    const stat=fs.statSync(file)
+    if(!stat.isFile()||stat.nlink!==1||stat.size<=bytes||stat.size>8*1024*1024)return false
+    const data=fs.readFileSync(file)
+    return hash(data)===sha&&hash(data.subarray(0,bytes))===(receipt??f).sha&&
+      (data[bytes-1]===10||data[bytes]===10||data[bytes]===13&&data[bytes+1]===10)&&Boolean(data.subarray(bytes).toString('utf8').trim())
+  }catch{return false}
+}
 export function problems(records,reviewed=[]) {
   const seen = new Map()
   const current = new Set(records.map(r => r.id))
@@ -94,7 +107,7 @@ export function problems(records,reviewed=[]) {
       if(receipt && receipt.original===f.sha && receipt.sha===now && now.length===64){
         reviewed.push({id:r.id,file:f.path,outcome:receipt.outcome})
       }else if(receipt || now!==f.sha){
-        reasons.push({file:f.path,...(now.length===64?{issue:'changed',sha:now}:{issue:now})})
+        reasons.push({file:f.path,...(now.length===64?{issue:'changed',sha:now}:{issue:now}),...(appended(f,receipt,now)?{appendOnly:true}:{})})
       }
     }
     for (const id of r.depends) {

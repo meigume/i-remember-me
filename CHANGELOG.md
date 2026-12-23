@@ -1,5 +1,12 @@
 # 更新记录
 
+## 1.1.0
+
+- 集中版统一助手登记，支持 Codex、DSH、Antigravity 及自定义助手。隔离命令行测试覆盖四次交接、文件冲突和两处本地回读。
+- 增加来源预检、决策文件分段追加核验、未结写入检查、依赖图及私库队列诊断。Windows 定时维护须另行启用。
+- 定时任务绑定安装位置与研究库身份，避免登录环境变化导致读错配置。预检可同时检查摘要，提示具体字段并保留原有隐私限制。
+- Scheduled runs use the installed profile and verify its identity. Source checks now validate optional summaries before submission. Desktop handoffs and a separate private repository were tested with fictional data.
+
 ## 1.0.1
 
 - 本地来源复核回执按记录、文件及内容摘要生效，保留历史依赖。再次变化或丢失会重新提醒。

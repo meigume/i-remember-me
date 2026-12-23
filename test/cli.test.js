@@ -41,6 +41,90 @@ function central(){
   const run=(dir,args,input,expected)=>call(dir,['hub',...args],input,expected,init.cli)
   return {home,folder,mem,lib,call,install,init,run}
 }
+test('隔离安装后从三种身份接续同一项目，复核追加与重写',()=>{
+  const {run,folder,init}=central()
+  const call=(args,data,status)=>run('A',args,data,status)
+  const agents=['Codex','DSH','Antigravity']
+  assert.deepEqual(call(['assistants']).map(a=>a.name),agents)
+  call(['skills',folder('skills')])
+  for(const name of agents)call(['assistant',name,'link',folder('skills')])
+  assert(call(['assistants']).every(a=>a.skills==='matched'))
+  call(['assistant','Reader','enable'])
+  call(['assistant','Reader','disable'])
+  call(['begin','Reader','教学'],undefined,1)
+  call(['register','教学','样例'])
+  const file='DECISIONS.md'
+  fs.writeFileSync(folder('A/'+file),'按签约年份统计\n')
+  fs.writeFileSync(folder('A/check.cjs'),'// 教学来源，仅登记指纹\n')
+  assert.equal(call(['check-sources','-'],{files:[file,'check.cjs']}).checked,2)
+  const draft={files:[file],localSummary:{title:'阅读',summary:'每小时3篇',rule:'总篇数除以小时数'}}
+  assert.equal(call(['check-sources','-'],draft).checked,1)
+  for(const key of ['share','localSummary']){
+    const bad={files:[file],[key]:{...draft.localSummary,summary:'3篇/小时'}}
+    assert.match(call(['check-sources','-'],bad,1),/summary.*斜线/)
+  }
+  assert.equal(call(['status']).current,0)
+  assert.match(call(['check-sources','-'],{files:[file,'bad.exe']},1),/第 2 项/)
+  const batches=[[{id:'A',year:2021,notice:2020,amount:10}],[{id:'B',year:null,notice:2022,amount:8}]]
+  for(const [i,agent] of [...agents,'Codex'].entries()){
+    const located=run('B',['locate','样例'])
+    assert.equal(located.directory,fs.realpathSync(folder('A')))
+    const t=call(['begin',agent,located.name,'教学'])
+    if(i)assert.equal(t.recent[0].id,i)
+    const target='batch'+i+'.json'
+    call(['reserve',t.task,agent,'-'],{write:[target],read:i?['batch'+(i-1)+'.json']:[]})
+    assert(call(['audit']).find(a=>a.agent===agent).unfinishedWrites.includes(t.task))
+    if(!i){
+      const other=call(['begin','DSH','教学'])
+      call(['reserve',other.task,'DSH','-'],{write:[target]},1)
+      call(['finish',other.task,'DSH','unchanged','--offline'])
+      call(['assistant','Codex','disable'],undefined,1)
+    }
+    const previous=i?JSON.parse(fs.readFileSync(folder('A/batch'+(i-1)+'.json'))):[]
+    const rows=i<2?previous.concat(batches[i]):previous
+    const totals=key=>rows.filter(x=>x[key]).reduce((byYear,x)=>{
+      byYear[x[key]]=(byYear[x[key]]??0)+x.amount
+      return byYear
+    },{})
+    if(i===2)assert.deepEqual(totals('notice'),{2020:10,2022:8})
+    const total=key=>Object.values(totals(key)).reduce((sum,n)=>sum+n,0)
+    const value=i===3?total('notice')-total('year'):total(i===2?'notice':'year')
+    assert.equal(value,[10,10,18,8][i])
+    fs.writeFileSync(folder('A/'+target),JSON.stringify(rows),{flag:'wx'})
+    const item=['首批','合并','公告','差异'][i]
+    const entry={...record,item,summary:item+value,files:i?[target]:[target,file],depends:i?[i]:[],localSummary:{title:item,summary:item+value,rule:'教学示例'}}
+    if(!i)call(['finish',t.task,agent,'-','--offline'],{...entry,files:['bad.exe']},1)
+    const receipt=call(['finish',t.task,agent,'-','--offline'],entry)
+    assert.equal(receipt.version,i+1)
+    assert(fs.readFileSync(receipt.delivery.summary,'utf8').includes(item+value))
+    assert.equal(call(['detail',i+1]).summary,item+value)
+  }
+  assert.deepEqual(call(['handoff','教学']).recent.map(r=>r.agent),['Codex','Antigravity','DSH','Codex'])
+  const graph=call(['graph',4])
+  assert.equal(graph.records,4)
+  assert.match(graph.mermaid,/v3 --> v4/)
+  assert.equal(call(['sync-status']).status,'unbound')
+  assert.equal(call(['sync-due']).contacted,false)
+  call(['schedule','sync-due','pythonw.exe','--apply'],undefined,1)
+  call(['schedule','daily','pythonw.exe'],undefined,1)
+  call(['scheduled','daily','wrong'],undefined,1)
+  const scheduled=spawnSync(process.execPath,[init.cli,'hub','scheduled','daily',init.id],{
+    cwd:folder('B'),env:{...process.env,HOME:folder('B'),USERPROFILE:folder('B')},encoding:'utf8'
+  })
+  assert.equal(scheduled.status,0,scheduled.stderr)
+  assert.equal(JSON.parse(scheduled.stdout).alerts,0)
+  assert(!call(['audit']).some(a=>a.unfinishedWrites.length))
+  fs.appendFileSync(folder('A/'+file),'另按公告年汇总\n')
+  const issue=call(['check'],undefined,2).risks[1][0]
+  assert.equal(issue.appendOnly,true)
+  const note={id:1,file,sha:issue.sha,appendOnly:true,outcome:'unchanged',reason:'核对旧规则，新增独立口径'}
+  assert(call(['review-source','Antigravity','-'],note).added)
+  assert.equal(call(['check']).alerts,0)
+  fs.writeFileSync(folder('A/'+file),'修正旧规则\n')
+  const changed=call(['check'],undefined,2).risks
+  assert(!changed[1][0].appendOnly&&changed[4])
+  call(['review-source','DSH','-'],{...note,sha:changed[1][0].sha},1)
+})
 test('共用两处存储，隔离同名来源，跨助手接续及冲突保护',()=>{
   const {folder,mem,lib,run}=central()
   for(const name of ['A','B'])fs.writeFileSync(folder(name+'/sample.json'),JSON.stringify({name}))

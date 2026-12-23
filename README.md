@@ -4,11 +4,15 @@
 
 也记得那张表为什么少了三行，当时按哪一年统计，改了口径以后，论文里的哪张表得跟着重算。
 
-**两个技能、两个本地文件夹、一个 GitHub 私有仓库。让 Codex 和 DSH 共同记住、整理、更新和接续你的研究。**
+**两个技能、两个本地文件夹、一个可选的 GitHub 私有仓库。让不同的 AI 助手共同维护你的研究规则和进度。**
 
-今天用 Codex，明天用 DSH，一个月后换一个新的 AI 助手，你的研究依然可以继续。AI 助手可以更换，积累的研究记忆始终属于你。
+今天用 Codex，明天用 DSH，再交给 Antigravity 换个统计口径。一个月后，你依然可以接着做。
 
-> **v1.0.1 正式版** · 可离线起步，私库可选。Codex 与 DSH 已在隔离教学工作区完成研究接续。下文包含设计目标，当前支持范围见第 28 章。
+> **v1.1.0** · 从本地开始。[接入助手](docs/assistants.md) · 验收范围见第 28 章。
+
+**合同总额为什么从 10 万元变成 18 万元？** 教学测试中，Codex 记录一份 10 万元的合同，DSH 补入一份缺签约日的 8 万元合同。Antigravity 改按公告年统计，Codex 接手后查明，多出的 8 万元来自原先无法计入的合同。旧结果仍可追溯。
+
+**桌面接续实测。** 另一组阅读教学数据中，Codex 定好分组规则，DSH 算出长组每条阅读篇数是短组的 5 倍。Antigravity 沿用分组，改按每小时计算，差距缩小到 3.28 倍。Codex 接手复算，两次结果都能重现。四份记录和摘要均留在本机。
 
 来源文件改过一次，核实后就不用反复确认。`check` 显示复核状态，文件再变会重新提醒。[查看复核步骤](docs/cli.md)
 
@@ -116,7 +120,7 @@ flowchart TD
 
 请下载同一版本的安装包和校验清单，核对 SHA256 后再安装。
 
-[下载 v1.0.1 源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-1.0.1-source.zip) · [离线包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-cli-1.0.1.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/SHA256SUMS-1.0.1.txt) · [发行页](https://github.com/meigume/i-remember-me/releases/tag/v1.0.1) · [English](README_EN.md)
+[下载 v1.1.0 源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-1.1.0-source.zip) · [离线包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-cli-1.1.0.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt) · [发行页](https://github.com/meigume/i-remember-me/releases/tag/v1.1.0) · [English](README_EN.md)
 
 ### 7 安装流程与手动安装
 
@@ -154,14 +158,14 @@ flowchart TD
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-1.0.1-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.1.txt
+Get-FileHash ./research-memory-1.1.0-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.1.0.txt
 ```
 
 仅在哈希与同名行一致后继续。示例在用户主目录下建立两个新目录。将最后一条命令中的路径换成客户端实际使用的、已存在的全局 skills 目录。每个不同的技能目录执行一次。
 
 ```powershell
-Expand-Archive ./research-memory-1.0.1-source.zip ./tools -ErrorAction Stop
+Expand-Archive ./research-memory-1.1.0-source.zip ./tools -ErrorAction Stop
 node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
 if ($LASTEXITCODE) { throw "Install stopped" }
 $cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json
@@ -544,7 +548,7 @@ flowchart TD
 | 调整处理规则 | 记录来源并检查影响 |
 | 误删标识 | 有歧义时询问 |
 
-已授权自动同步时，普通共享更新合并 30 分钟，到期后需助手执行 sync-due。交付版摘要可以立即同步。没有后台定时器。
+已授权自动同步时，普通摘要合并 30 分钟，交付版可立即同步。到期后运行 `hub sync-due`，或在 Windows [单独启用后台检查](docs/assistants.md)。结果不明时先查 `hub sync-status`，核对远端后再恢复。
 
 </details>
 
@@ -917,15 +921,15 @@ flowchart TD
 | 📋 | 已规划 |
 | ⚠️ | 有条件支持 |
 
-| 集中版功能 | Codex | DSH | 其他 AI 助手 |
-| --- | --- | --- | --- |
-| 自动识别项目 | 🧪 | 🧪 | ⚠️ |
-| 自动维护共享记忆 | 🧪 | 🧪 | ⚠️ |
-| 双向同步 | 🚧 | 🚧 | 🚧 |
-| 多助手并发协作 | 🧪 | 🧪 | ⚠️ |
-| 自动维护 GitHub 私库 | ⚠️ | ⚠️ | ⚠️ |
+| 集中版功能 | Codex | DSH | Antigravity | 其他 AI 助手 |
+| --- | --- | --- | --- | --- |
+| 自动识别项目 | 🧪 | 🧪 | 🧪 | ⚠️ |
+| 自动维护共享记忆 | 🧪 | 🧪 | 🧪 | ⚠️ |
+| 双向同步 | 🚧 | 🚧 | 🚧 | 🚧 |
+| 多助手并发协作 | 🧪 | 🧪 | ⚠️ | ⚠️ |
+| 自动维护 GitHub 私库 | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
 
-在集中版桌面测试中，DSH 读取 Codex 的分组规则，把月均 5 次与 2 次换算为年均 60 次与 24 次，保存完整记录和本机摘要。测试使用已配置的教学工作区和预授写入权限，未推送至 GitHub。普通权限下的跨目录接续、全局技能自动发现及集中版私库同步尚待实测。
+桌面测试使用虚构数据、工作区指令和隔离入口。接续提示只给项目名，没有指定路径或技能。未配置工作区时的全局发现能力与审批次数取决于客户端。另用独立私库验证了远端修改会阻止同步，复核并保留补注后，12 个页面回读一致。Windows 离线巡检已按计时触发器运行。[查看验收范围](docs/release.md)
 
 **P0 · 正式版目标**
 
@@ -937,7 +941,7 @@ flowchart TD
 | 4 | 统一配置 | 🧪 一次设置 |
 | 5 | 六栏目 | 🧪 初始化模板 |
 | 6 | 私有仓库 | ⚠️ 用户创建，工具绑定 |
-| 7 | 智能合并 | ⚠️ 到期需执行命令 |
+| 7 | 智能合并 | ⚠️ 可选 Windows 计划任务，须单独授权 |
 | 8 | 项目识别 | 🧪 按名称和别名 |
 | 9 | 多助手 | ✅ 隔离教学工作区接续通过 |
 | 10 | 隐私 | ⚠️ 字段检查加人工复核 |

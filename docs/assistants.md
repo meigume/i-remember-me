@@ -1,5 +1,23 @@
 # 让助手使用同一份研究库
 
+## 集中版接入 · Connect a client
+
+三个内置名称为 Codex、DSH、Antigravity，权限由各客户端独立控制。下列命令在共享配置建立后执行。用安装回执的 cli 作为 $tool，把 $skills 指向客户端实际支持的全局 skills 目录。安装或核对每个目录一次，共用目录无需重复安装。不要覆盖自定义技能。
+
+```powershell
+node $tool hub skills $skills
+node $tool hub assistant Antigravity link $skills
+node $tool hub assistants
+```
+
+在 Antigravity 的持久指令中加入下段，写入已核实的入口位置。对其余助手替换身份。若客户端只支持项目说明，请将同一段加入受信任的项目指令。
+
+> 我以 Antigravity 身份工作。接续研究时先读 research-memory 与 project-memory。用安装回执中的 CLI 执行 hub locate 主题，唯一命中后进入对应目录。只读用 hub handoff 正式主题。写入先 hub begin Antigravity 正式主题，按返回值核对规则和依赖，再 reserve。保存时使用本人身份，默认离线，核对版本和摘要。遇到并发变化先 refresh，冲突暂停。禁止擅自联网或上传。
+
+新增助手用 `hub assistant Reader enable`，按上例关联两个技能，开新会话只给项目别名，核对定位结果、上游和回执。用 `hub assistant Reader disable` 停用前须结清任务，旧成果保留。名称只表示归属。matched 仅证明登记目录里两份技能与本版一致，unlinked 未登记路径，customized 表示内容不同，unavailable 表示无法核实。不会扫描未指定目录或读取聊天。
+
+**English.** Use the CLI returned by install. Point $skills to a trusted global skills directory supported by the client. Install once per directory, then link each identity. Add a persistent instruction to Antigravity to read both skills, run hub locate with the project alias, enter the unique directory and use the canonical topic. Use handoff for read-only requests. For writes, begin under its own name, reserve files, check upstream records, finish offline and verify the receipt. Stop on conflict. Register another name with `hub assistant Reader enable`, link it and test in a fresh session. Disable only after closing tasks. A matched pair of files does not prove the client loaded them. Names are attribution only. No desktop or conversation scan is performed.
+
 ## 集中版
 
 先按首页建立两个目录。每个助手在其支持的全局技能目录安装一次，共享同一技能目录时只需安装一次。遇已有同名技能请先比对差异，保留定制，切勿自动替换。在全局指令中加入以下约定，重开会话。
@@ -96,6 +114,17 @@ node .research-memory/tool/bin/research-memory.js status
 需要定期巡检时，可自行设置每日一次的系统计划任务。集中安装用 `research-memory hub daily`，项目内安装用 `research-memory daily`。使用安装时的账号，工作目录选可读写的研究项目目录。只做本地巡检时在命令末尾加 `--offline`。工具不会自行创建计划任务或发送消息。
 
 ### Windows 无窗口运行
+
+集中版可用以下命令预览。$tool 必须是已安装副本，$pythonw 必须是本人核实过的 Python 3.8+ 无窗口解释器绝对路径。
+
+```powershell
+node $tool hub schedule daily $pythonw
+node $tool hub schedule sync-due $pythonw
+```
+
+选择一项，在原命令末尾添加 `--apply` 才会注册并回读。daily 每天中午离线巡检，sync-due 仅供已绑定、已批准自动同步的私库，每 15 分钟检查一次到期状态。仅限登录期间以普通权限运行，不替换已有同名任务。升级后旧入口会停止执行，请核对计划任务中的程序、参数、账户和名称，导出旧任务后自行停用并替换。请勿上传含路径的预览结果。
+
+**Windows.** Preview with the installed CLI and a trusted absolute pythonw.exe path. Append `--apply` only for an authorized task. Daily runs offline at noon. The optional private queue check runs every 15 minutes while signed in. Verify the action and exit code. Review and replace old actions after upgrades. No tasks are created during installation.
 
 在登录桌面直接启动 Node 可能弹出终端。计划任务的「隐藏」选项不能防止弹窗。已安装 Python 3.8 或更高版本的用户可以按下表配置，Python 仅用于无窗口启动。修改已有任务前先导出 XML，保留原触发器、账户和工作目录。
 

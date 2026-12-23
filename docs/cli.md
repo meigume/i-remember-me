@@ -1,5 +1,22 @@
 # 命令与记录约定
 
+## 1.1.0 集中版 · Shared CLI
+
+下列命令使用安装返回的 CLI。身份与技能接入见[助手说明](assistants.md)。
+
+| 命令 | 作用与限制 |
+| --- | --- |
+| `hub check-sources -` | 输入包含 files 以及拟提交的 localSummary 或 share 的 JSON。文件用相对路径，摘要单位用“每小时几篇”等文字。只读预检，finish 再核验。 |
+| `hub audit` | unfinishedWrites 列出已声明写入或已有信号但未结清的任务。unmatched 表示无任务的信号。未登记、未发送信号的操作不可见。 |
+| `hub graph ID` | 以指定成果为终点返回 Mermaid 依赖图，含本地事项名和助手名。仅在本机渲染。下游另用 impact。 |
+| `hub sync-status` | 不联网。waiting 等待合并，due 可以执行 sync-due。verify-first 先查远端结果，review-remote 先检查 pull 回执，review-local 重新核对本地摘要。 |
+
+DECISIONS.md 在 8 MiB 内且旧内容逐字节完整时，分段追加可标为 appendOnly。先核对补充内容和受影响结果。只有旧口径不变时才给 review-source 的 unchanged 回执增加 `"appendOnly":true`。修改、撤销和证据不足继续提示。仅追加文字也可能更正结论。
+
+失败后保留本地结果。核实远端仓库、分支、受管页面与最后一次提交，检查 `hub preview`，确认内容后才可手动执行 `hub sync APPROVAL`。若远端有独立修改，按下文 pull 流程处理。不要重复 finish。未核验的提交不会由后台盲目重发。
+
+**English.** Pipe a JSON object with project-relative files to check-sources. Review the exact append and all affected results before recording an unchanged decision. Audit covers declared activity only. Render graph locally because it includes private labels. Use sync-status offline. For an uncertain commit, inspect the private branch and managed files, review preview again, then sync with the explicit approval digest. Reconcile independent edits via pull. Never repeat a closed task.
+
 ## 复核来源变化
 
 执行 `check`，按 risks 中的记录编号、文件名及新摘要核对原件、处理规则、结果和下游。确认统计口径不变后，执行 `review-source AGENT INPUT.json`。集中安装在命令前加 `hub`。输入含 id（当前记录编号）、file（登记的相对路径）、sha（本次检查给出的完整摘要）、outcome 和 reason（复核依据）。口径不变用 `unchanged`，复算条件变化但历史结论仍适用时用 `limited`。统计规则改变时修订研究记录，证据不足时保留警告。
@@ -192,7 +209,7 @@ If a collaborator edits a tracked page, run `pull` to save the incoming changes 
 
 ### 本地保存和联网分开执行
 
-明确允许自动同步且已启用 `--auto` 时，可将带有已审核摘要的任务用 `finish TASK AGENT - --defer-sync` 结清。本次命令不联网。回执 `deferred: true` 表示本地保存，仍要在获准联网后执行 `sync auto` 或由已配置的 `daily` 核对。工具不会创建计划任务。同步对象是执行时的现行共享内容。
+明确允许自动同步且已启用 `--auto` 时，可将带有已审核摘要的任务用 `finish TASK AGENT - --defer-sync` 结清。本次命令不联网。回执 `deferred: true` 表示本地保存，仍要在获准联网后执行 `sync-due` 或由已配置的联网巡检核对。默认不创建计划任务。同步对象是执行时的现行共享内容。
 
 用户禁止同步时，使用 `--offline` 并且不附共享摘要。不要用延后提交替代拒绝。若还要求保留远端原文，使用独立本地事项，避免覆盖原共享事项。
 

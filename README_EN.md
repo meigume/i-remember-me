@@ -4,11 +4,15 @@
 
 I remember why three rows disappeared, which year I used and which table to rerun when the definition changes.
 
-**Two skills, two local folders and one private GitHub repository. Let Codex and DSH record, organize, update and resume your research together.**
+**Two skills, two local folders and an optional private GitHub repository. Keep your research rules and progress across assistants.**
 
-Codex today, DSH tomorrow, another compatible assistant next month. Your research memory stays with you.
+Start with Codex, continue in DSH, then ask Antigravity to change one assumption. Next month, pick up where you left off.
 
-> **v1.0.1 stable** · Start offline. Private sync is optional. Codex and DSH completed a handoff in an isolated teaching workspace. This guide includes design goals. See chapter 28 for verified scope.
+> **v1.1.0** · Start offline. [Connect an assistant](docs/assistants.md) · See chapter 28 for test coverage.
+
+**Why did the total rise from 10 to 18?** In the teaching test, Codex records a contract worth 10. DSH adds one worth 8 with no signing date. Antigravity groups by announcement year. Codex checks the difference. The extra 8 comes from including a previously undated contract. The original result stays available.
+
+**Desktop handoff.** In a separate reading exercise, Codex set the grouping rule. DSH found a fivefold gap per entry. Antigravity reused the same groups and found a 3.28-fold gap per hour. Codex reproduced both results. All four records and summaries stayed local.
 
 Review a source change once. `check` shows the decision and alerts you again if the file changes. [Review instructions](docs/cli.md)
 
@@ -116,7 +120,7 @@ The animation uses [legacy CLI examples](examples/handoff.js), fictional data an
 
 Download the package and checksum list from the same release. Verify SHA256 before installation.
 
-[Source ZIP v1.0.1](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-1.0.1-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/research-memory-cli-1.0.1.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.0.1/SHA256SUMS-1.0.1.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.0.1) · [中文](README.md)
+[Source ZIP v1.1.0](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-1.1.0-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-cli-1.1.0.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.1.0) · [中文](README.md)
 
 ### 7 Installation and manual setup
 
@@ -154,14 +158,14 @@ Install [Node.js](https://nodejs.org/en/download) 24.14 or newer. Place the ZIP 
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-1.0.1-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-1.0.1.txt
+Get-FileHash ./research-memory-1.1.0-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.1.0.txt
 ```
 
 Continue only if the matching hash agrees. This example creates two new folders in your home. Replace the last path with an existing global skills folder recognized by your client. Repeat that line for each distinct skills directory.
 
 ```powershell
-Expand-Archive ./research-memory-1.0.1-source.zip ./tools -ErrorAction Stop
+Expand-Archive ./research-memory-1.1.0-source.zip ./tools -ErrorAction Stop
 node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
 if ($LASTEXITCODE) { throw "Install stopped" }
 $cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json
@@ -544,7 +548,7 @@ flowchart TD
 | Edit rule | Trace impact |
 | Lost identifier | Ask if ambiguous |
 
-With auto sync authorized, routine updates batch for 30 minutes. An assistant must run sync-due once due. Delivery summaries can sync immediately. No background timer runs.
+With auto sync authorized, routine summaries batch for 30 minutes. Delivery summaries can sync immediately. Run `hub sync-due` or [opt into Windows scheduling](docs/assistants.md). Check `hub sync-status` and verify the remote before resuming an uncertain submission.
 
 </details>
 
@@ -917,15 +921,15 @@ flowchart TD
 | 📋 | Planned |
 | ⚠️ | Conditional |
 
-| Centralized feature | Codex | DSH | Other assistants |
-| --- | --- | --- | --- |
-| Discovery | 🧪 | 🧪 | ⚠️ |
-| Maintenance | 🧪 | 🧪 | ⚠️ |
-| Two-way sync | 🚧 | 🚧 | 🚧 |
-| Concurrency | 🧪 | 🧪 | ⚠️ |
-| Automatic private sync | ⚠️ | ⚠️ | ⚠️ |
+| Centralized feature | Codex | DSH | Antigravity | Other assistants |
+| --- | --- | --- | --- | --- |
+| Discovery | 🧪 | 🧪 | 🧪 | ⚠️ |
+| Maintenance | 🧪 | 🧪 | 🧪 | ⚠️ |
+| Two-way sync | 🚧 | 🚧 | 🚧 | 🚧 |
+| Concurrency | 🧪 | 🧪 | ⚠️ | ⚠️ |
+| Automatic private sync | ⚠️ | ⚠️ | ⚠️ | ⚠️ |
 
-In a centralized desktop trial, DSH read the grouping rules saved by Codex, converted monthly averages of 5 and 2 into annual estimates of 60 and 24, and saved both a full record and a local summary. The teaching workspace had write access and no GitHub push. Cross-directory handoffs under ordinary permissions, automatic global skill discovery and centralized private sync still need field testing.
+The desktop exercise used fictional data, workspace instructions and an isolated CLI launcher. The prompts named the project without giving a path or naming a skill. Unconfigured global discovery and approval counts depend on the client. In a separate private test repository, an independent edit blocked sync. After review, the note was preserved and 12 pages matched on readback. A Windows offline task ran on a timed trigger. See [test scope](docs/release.md).
 
 **P0 · Release targets**
 
@@ -937,7 +941,7 @@ In a centralized desktop trial, DSH read the grouping rules saved by Codex, conv
 | 4 | Shared config | Set once |
 | 5 | Library | Templates |
 | 6 | Private repository | User creates, CLI binds |
-| 7 | Batching | Flush on command |
+| 7 | Batching | ⚠️ Optional Windows scheduling, explicit authorization required |
 | 8 | Discovery | Names and aliases |
 | 9 | Collaboration | ✅ Handoff verified in an isolated teaching workspace |
 | 10 | Privacy | Validation and review |

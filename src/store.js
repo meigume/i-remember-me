@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { home, hub, root, inside, local, hash, evidence, safeName, problems } from './files.js'
 import { validateShare } from './views.js'
+import { appended } from './files.js'
 
 export const now = () => new Date().toISOString()
 export const number = value => {
@@ -79,7 +80,7 @@ export function current(db){
   }
   return rows
 }
-export function reviewSource(db,agent,{id,file,sha,outcome,reason}){
+export function reviewSource(db,agent,{id,file,sha,outcome,reason,appendOnly=false}){
   validateText(agent,60)
   validateText(reason,300)
   assert(['unchanged','limited'].includes(outcome),'请先核实口径和复算条件')
@@ -92,7 +93,8 @@ export function reviewSource(db,agent,{id,file,sha,outcome,reason}){
   if(prior?.sha===sha && prior.outcome===outcome && prior.reason===reason)return {added:false}
   assert(prior || original.sha!==sha,'来源未改变')
   const history=state(db,'sourceReviews')??[]
-  history.push({id:row.id,file,original:original.sha,sha,outcome,reason,agent,at:now()})
+  assert(typeof appendOnly==='boolean'&&(!appendOnly||outcome==='unchanged'&&appended(original,prior,sha)),'旧段落或口径变化，须重新核对')
+  history.push({id:row.id,file,original:original.sha,sha,bytes:observed.bytes,appendOnly,outcome,reason,agent,at:now()})
   setState(db,'sourceReviews',history)
   return {added:true}
 }
@@ -149,7 +151,36 @@ export function registerAt(db,name,aliases=[]){
   }
   return identify(db,name)
 }
+// 身份用于归属，不能当作认证或同步授权。老库沿用实际登记过的名称。
+export function roster(db){
+  const existing=new Set(['Codex','DSH','Antigravity',...db.prepare('SELECT DISTINCT agent FROM task').all().map(t=>t.agent)])
+  const list=state(db,'assistants')??[]
+  return [...list,...[...existing].filter(name=>!list.some(x=>x.name===name)).map(name=>({name,enabled:true}))]
+}
+export function requireAgent(db,name){
+  safeName(name)
+  if(hub)assert(roster(db).some(a=>a.name===name&&a.enabled),'请先在 hub assistant 登记或启用该助手')
+}
+export function configureAgent(db,name,mode,skills){
+  safeName(name)
+  assert(['enable','disable','link'].includes(mode),'请选择 enable、disable 或 link')
+  const list=roster(db)
+  const found=list.find(x=>x.name===name)
+  if(!found){
+    assert(mode==='enable'&&!list.some(x=>x.name.normalize('NFKC').toLowerCase()===name.normalize('NFKC').toLowerCase()),'请核对助手名称')
+    list.push({name,enabled:true})
+  }else if(mode==='link'){
+    assert(skills)
+    found.skills=skills
+  }else{
+    if(mode==='disable')assert(!db.prepare('SELECT 1 FROM task WHERE agent=? AND closed IS NULL').get(name),'请先结清该助手任务')
+    found.enabled=mode==='enable'
+  }
+  setState(db,'assistants',list)
+  return {name,mode}
+}
 export function begin(db, agent, topic, focus) {
+  requireAgent(db,agent)
   if(hub)registerAt(db,topic)
   safeName(agent)
   const brief=handoff(db,topic,focus),base=brief.baseline
@@ -169,6 +200,12 @@ export function closure(rows, ids) {
 function validateText(text, limit) {
   assert(typeof text==='string' && text.trim() && text.length<=limit &&
     !/[\p{C}<>]|(?:password|api[_-]?key|secret|token|密码|密钥)\s*[:=]|bearer\s|gh[pousr]_|github_pat_|sk-[\w-]{14}/iu.test(text), '字段为空、过长或疑含敏感信息')
+}
+export function checkSources(files){
+  return unique(files).map((file,index)=>{
+    try{return evidence(file)}
+    catch(error){throw Error('来源第 '+(index+1)+' 项：'+(error.code==='ENOENT'?'文件缺失':error.code&&error.code!=='ERR_ASSERTION'?'无法读取':error.message))}
+  })
 }
 function prepare(input, old, rows, task) {
   const { item, previous, summary, rule='', next='', stage='current', lesson='', tags=[], files=[], depends=[], share=null } = input
@@ -203,7 +240,7 @@ function prepare(input, old, rows, task) {
   const parents=closure(rows,refs)
   assert(!parents.some(r=>r.topic===task.topic && r.item===item),'不能直接或间接引用自身')
   assert(problems(parents).size===0,'上游来源待复核')
-  const sources=unique(files).slice().sort().map(f=>evidence(f))
+  const sources=checkSources(files).sort((a,b)=>a.path<b.path?-1:1)
   return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample,...(localOnly?{localOnly:true}:{}),...(input.localSummary?{localSummary:input.localSummary}:{}) }
 }
 export function taskFor(db, id, agent) {
@@ -241,6 +278,8 @@ export function reserve(db,id,agent,plan) {
       '文件冲突 '+file+' 已由 '+p.agent+' 任务 '+p.id+' 登记 '+p.mode+'，请暂停或另存')
     add.run(key,t.id,mode)
   }
+  // 计划写入只表示意图，不采集会话或文件正文。
+  if(hub&&plan.write?.length)setState(db,'intent:'+t.id,true)
   return {task:t.id,checked:requests.size}
 }
 export function resourceKey(file){
@@ -289,6 +328,10 @@ export function finish(db, id, agent, input) {
       input={...input,tags:old.tags.filter(t=>t!=='已核关系')}
     }
     const body=prepare(input,old,rows,t)
+    if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reservation'").get()){
+      const writer=db.prepare("SELECT task FROM reservation WHERE resource=? AND task<>? AND mode='write'")
+      for(const file of body.files)assert(!writer.get(resourceKey(file.path),t.id),'来源正在由另一任务写入，请等候并复核')
+    }
     if (old && Object.keys(body).every(k=>isDeepStrictEqual(body[k],old[k]))) {
       result='duplicate';version=old.id
     } else {
@@ -301,6 +344,7 @@ export function finish(db, id, agent, input) {
   }
   const diff=version&&result!=='duplicate'&&input.previous?compare(db,version):undefined
   release(db,id,agent)
+  if(hub)db.prepare('DELETE FROM state WHERE name=?').run('intent:'+t.id)
   if(hub)db.prepare('DELETE FROM state WHERE name=?').run('workspace:'+t.id)
   db.prepare('UPDATE task SET closed=?,result=? WHERE id=?').run(now(),result,t.id)
   return { task:t.id, result, version, diff, ...(version ? {record:compact(detail(db,version))} : {}) }

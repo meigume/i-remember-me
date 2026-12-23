@@ -5,6 +5,8 @@ description: Organize reading notes, ideas, evidence and project decisions in a 
 
 # 项目记忆
 
+集中安装后，Codex、DSH、Antigravity 和已登记的助手使用相同的项目别名与正式主题。先核对当前目录和上游版本。项目说明中分别记录新增口径与原规则，保留旧结果。由 research-memory 以本助手身份核对文件并保存，勿将助手名称当作授权。
+
 从用户主目录读取 `.i-remember-me/config.json`。集中安装时核实 cli 来源，使用 `node "配置中的 cli" hub status` 返回的 library、mirror 与 preferences。先按主题 locate，再从命中目录接续。沿用 research-memory 的唯一登记，不重复建库。只读提问不写入。先读索引，再查看相关主题，最后按需核对原始证据。不要批量读取历史会话或数据。
 
 1. **找入口**。用 `handoff` 查研究问题与下一步。本机脱敏摘要按 delivery.summary 查阅，远端只允许经过授权的 share。勿用摘要代替原始证据。

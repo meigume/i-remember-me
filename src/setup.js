@@ -4,10 +4,15 @@ import assert from 'node:assert/strict'
 import {inside, local} from './files.js'
 import {templates} from './library.js'
 import os from 'node:os'
+import {fileURLToPath} from 'node:url'
 import {randomUUID} from 'node:crypto'
+import {spawnSync} from 'node:child_process'
 import {hub,useHub,hash,atomic,json} from './files.js'
 
-const profile=path.join(os.homedir(),'.i-remember-me')
+// 任务计划程序不会继承注册终端的临时主目录。只认已安装副本所属的配置。
+const scheduled=process.argv[2]==='hub'&&process.argv[3]==='scheduled'
+const profile=scheduled?fileURLToPath(new URL('../../',import.meta.url)):path.join(os.homedir(),'.i-remember-me')
+if(scheduled)assert(path.basename(profile)==='.i-remember-me','定时任务必须由集中安装副本执行')
 const settings=path.join(profile,'config.json')
 const fresh={flag:'wx',mode:0o600}
 function directory(dir){
@@ -76,6 +81,50 @@ export function upgradeCore(){
   assert.deepEqual(JSON.parse(regular(settings)),hub,'配置已变化')
   atomic(settings,json({...hub,cli}))
   return {changed:true,cli}
+}
+// 仅创建当前用户的固定任务。路径以环境变量传递，不拼入脚本。
+export function windowsTask(mode,launcher,apply=false){
+  assert(process.platform==='win32'&&['daily','sync-due'].includes(mode),'仅限 Windows daily 或 sync-due')
+  assert(path.isAbsolute(launcher)&&path.basename(launcher).toLowerCase()==='pythonw.exe','需要可信的 pythonw.exe 绝对路径')
+  assert(hub.cli===process.argv[1],'请使用安装回执中的当前程序')
+  const dir=path.dirname(process.execPath)
+  for(const f of [launcher,process.execPath,hub.cli]){
+    assert(!/["%\r\n]/.test(f)&&fs.lstatSync(f).isFile()&&path.relative(fs.realpathSync(f),f)==='','启动文件不可用或经过重定向')
+  }
+  const name='ResearchMemory-'+hub.id+'-'+mode
+  const code='import subprocess,sys;sys.exit(subprocess.call(sys.argv[1:],creationflags=subprocess.CREATE_NO_WINDOW,stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL))'
+  const args='-I -B -c "'+code+'" "'+process.execPath+'" "'+hub.cli+'" hub scheduled '+mode+' '+hub.id
+  const plan={name,launcher,args,dir,mode,applied:false}
+  if(!apply)return plan
+  const ps=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
+  const script=[
+    "$ErrorActionPreference='Stop'",
+    "Import-Module (Join-Path $PSHOME 'Modules/ScheduledTasks/ScheduledTasks.psd1')",
+    "$action=New-ScheduledTaskAction -Execute $env:RM_LAUNCH -Argument $env:RM_ARGS -WorkingDirectory $env:RM_DIR",
+    "$principal=New-ScheduledTaskPrincipal -UserId ([Security.Principal.WindowsIdentity]::GetCurrent().Name) -LogonType Interactive -RunLevel Limited",
+    "$options=New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1)",
+    mode==='daily'?"$trigger=New-ScheduledTaskTrigger -Daily -At '12:00'":"$trigger=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(15) -RepetitionInterval (New-TimeSpan -Minutes 15)",
+    "Register-ScheduledTask -TaskName $env:RM_TASK -Action $action -Trigger $trigger -Principal $principal -Settings $options | Out-Null",
+    "$saved=Get-ScheduledTask -TaskName $env:RM_TASK -TaskPath '\\'",
+    "if($saved.Actions.Count -ne 1 -or $saved.Actions[0].Arguments -cne $env:RM_ARGS -or $saved.Actions[0].Execute -ine $env:RM_LAUNCH){throw 'Verification failed'}"
+  ].join('\n')
+  const result=spawnSync(ps,['-NoProfile','-NonInteractive','-Command',script],{
+    windowsHide:true,timeout:30000,cwd:dir,env:{...process.env,RM_TASK:name,RM_LAUNCH:launcher,RM_ARGS:args,RM_DIR:dir}
+  })
+  assert(result.status===0,'注册或回读失败，核对系统权限及同名任务，禁止覆盖')
+  return {...plan,applied:true}
+}
+export function skillStatus(dest){
+  if(!dest)return 'unlinked'
+  try{
+    directory(dest)
+    for(const name of ['project-memory','research-memory']){
+      const dir=path.join(dest,name)
+      directory(dir)
+      if(regular(path.join(dir,'SKILL.md'))!==fs.readFileSync(new URL('../skills/'+name+'/SKILL.md',import.meta.url),'utf8'))return 'customized'
+    }
+    return 'matched'
+  }catch{return 'unavailable'}
 }
 export function installSkills(dest){
   assert(path.isAbsolute(dest)&&path.basename(dest)==='skills','请指定已核实的全局 skills 目录')
