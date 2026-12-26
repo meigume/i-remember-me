@@ -6,7 +6,7 @@ import os from 'node:os'
 import {spawnSync} from 'node:child_process'
 import {DatabaseSync} from 'node:sqlite'
 import {fileURLToPath} from 'node:url'
-import {plan} from '../src/github.js'
+import {plan,verifyBatch} from '../src/github.js'
 
 const cli=fileURLToPath(new URL('../bin/research-memory.js',import.meta.url))
 const work=path.resolve(process.env.RESEARCH_CHECK_DIR || '.checks')
@@ -23,6 +23,22 @@ function sandbox(initArgs=[]){
   return {dir,run,home,initialized}
 }
 const record={item:'版本',previous:0,summary:'本地研究说明',rule:'只读原始数据',stage:'current'}
+test('常规本地交付拒绝联网选项和未经授权的共享，支持三端接续',()=>{
+  const {run}=sandbox()
+  const t=run(['begin','DSH','本地交付'])
+  run(['record-local',t.task,'DSH','-','--auto'],record,1)
+  assert.match(run(['record-local',t.task,'DSH','-'],{...record,share:{summary:'教学汇总'}},1),/自动同步/)
+  const saved=run(['record-local',t.task,'DSH','-'],record)
+  assert.equal(saved.contacted,false)
+  assert.equal(saved.delivery.memory,'verified')
+  assert.equal(saved.delivery.remote,'not-sent')
+  for(const agent of ['Codex','Antigravity']){
+    const next=run(['begin',agent,'本地交付'])
+    assert.equal(next.recent.length,1)
+    assert.equal(run(['record-local',next.task,agent,'unchanged']).contacted,false)
+  }
+  assert.equal(run(['sync-due']).contacted,false)
+})
 // 集中安装不接受 Git 工作树。检出仓库时，将这两类测试放到专门的隔离位置。
 const hubWork=fs.existsSync('.git')&&!process.env.RESEARCH_CHECK_DIR?
   fs.mkdtempSync(path.join(os.homedir(),'.research-checks-')):work
@@ -41,6 +57,17 @@ function central(){
   const run=(dir,args,input,expected)=>call(dir,['hub',...args],input,expected,init.cli)
   return {home,folder,mem,lib,call,install,init,run}
 }
+test('项目位置清单区分数据来源、已登记成果目录和失效位置',()=>{
+  const {run,folder}=central()
+  assert.deepEqual(run('B',['locations']),[])
+  const entry=run('A',['register','阅读研究','阅读'])
+  assert.deepEqual(run('B',['locations']),[entry])
+  assert.equal(run('B',['locate','阅读']).directory,fs.realpathSync(folder('A')))
+  fs.renameSync(folder('A'),folder('旧成果'))
+  fs.writeFileSync(folder('A'),'同名普通文件')
+  assert.equal(run('B',['locations'])[0].status,'unavailable')
+  assert.equal(run('B',['locate','阅读']).status,'unavailable')
+})
 test('隔离安装后从三种身份接续同一项目，复核追加与重写',()=>{
   const {run,folder,init}=central()
   const call=(args,data,status)=>run('A',args,data,status)
@@ -124,6 +151,33 @@ test('隔离安装后从三种身份接续同一项目，复核追加与重写',
   const changed=call(['check'],undefined,2).risks
   assert(!changed[1][0].appendOnly&&changed[4])
   call(['review-source','DSH','-'],{...note,sha:changed[1][0].sha},1)
+})
+test('方向精确筛选公共记录和上游，旧记录未分类且同名事项不跨方向覆盖',()=>{
+  const {dir,run}=sandbox()
+  fs.writeFileSync(path.join(dir,'public.json'),'教学公共依据\n')
+  const publicTask=run(['begin','Codex','方向教学'])
+  const publicRecord=run(['finish',publicTask.task,'Codex','-'],{...record,item:'公共依据',direction:'公共',files:['public.json']})
+  const a=run(['begin','DSH','方向教学','direction=甲方向'])
+  assert.equal(a.direction,'甲方向')
+  assert.deepEqual(a.recent.map(r=>r.direction),['公共'])
+  const aTask=a.task
+  const aRecord=run(['finish',aTask,'DSH','-'],{...record,item:'甲方向成果',direction:'甲方向',depends:[publicRecord.version]})
+  const b=run(['begin','Antigravity','方向教学','direction=乙方向'])
+  assert.equal(b.direction,'乙方向')
+  assert.deepEqual(b.recent.map(r=>r.direction),['公共'])
+  run(['finish',b.task,'Antigravity','-'],{...record,item:'乙方向成果',direction:'乙方向',depends:[publicRecord.version]})
+  const duplicate=run(['begin','Codex','方向教学','direction=乙方向'])
+  run(['finish',duplicate.task,'Codex','-'],{...record,item:'甲方向成果',direction:'乙方向'},1)
+  run(['finish',duplicate.task,'Codex','unchanged'])
+  fs.appendFileSync(path.join(dir,'public.json'),'新增教学内容\n')
+  const refreshed=run(['handoff','方向教学','direction=甲方向'])
+  assert(refreshed.recent.every(r=>r.direction==='公共'||r.direction==='甲方向'))
+  assert(refreshed.affected.some(r=>r.id===aRecord.version&&r.review.some(x=>x.issue==='review'&&x.upstream===publicRecord.version)))
+  assert(!refreshed.affected.some(r=>r.item==='乙方向成果'))
+  const legacy=run(['begin','Reader','旧主题'])
+  const old=run(['finish',legacy.task,'Reader','-'],record)
+  assert.equal(run(['handoff','旧主题','direction=甲方向']).recent.length,0)
+  assert.equal(run(['detail',old.version]).direction,undefined)
 })
 test('共用两处存储，隔离同名来源，跨助手接续及冲突保护',()=>{
   const {folder,mem,lib,run}=central()
@@ -250,6 +304,16 @@ test('旧项目显式启用，独立目录不被覆盖',()=>{
   assert(fs.existsSync(path.join(dir,run(['status']).mirror)))
   assert.equal(run(['detail',1]).summary,record.summary)
   assert.match(run(['build','--library'],undefined,1),/已启用/)
+})
+test('响应中断后区分完整回读、旧版和独立变动，缺页不能视作删除完成',()=>{
+  const p='sections/ideas/README.md',q='sections/projects/README.md'
+  const old=plan({[p]:'阅读时长',[q]:'阅读进度'},{[p]:null,[q]:null},{},null).files
+  const update=plan({[p]:'阅读时长与篇数'},old,old,null).files
+  const keys=Object.keys(old)
+  verifyBatch(keys,old,update,{...update,[q]:null},true)
+  assert.throws(()=>verifyBatch(keys,old,update,old,true),/原版/)
+  assert.throws(()=>verifyBatch(keys,old,update,{...old,...update},true),/独立修改/)
+  assert.throws(()=>verifyBatch(keys,old,update,update,true),/回读不一致/)
 })
 test('六栏目限定路径，远端冲突不能静默覆盖',()=>{
   const p='sections/ideas/README.md'
@@ -641,6 +705,15 @@ test('同名跨主题、平行事项与修订各自计版，旧引用始终指�
   const docs=run(['preview']).docs
   assert(docs['items/v3.md'].includes('[教学规则 · 第1版 · 现行](v1.md)'))
   assert(docs['items/v3.md'].includes(share.method))
+  assert(docs['README.md'].includes('已共享 2 项，来源或上游待复核 0 项'))
+  const localIndex=()=>fs.readFileSync(path.join(dir,'.research-memory/views/README.md'),'utf8')
+  assert(localIndex().includes('研究项目健康总览'))
+  const catalog=()=>fs.readFileSync(path.join(dir,'.research-memory/views/rules.md'),'utf8')
+  assert(localIndex().includes('[数据资源与处理规则总目录](rules.md)'))
+  assert(catalog().includes('items/v1.md)|未标注|0|只读原始数据|1|未标记异常|'))
+  assert(catalog().includes('items/v1.md)、[年份 · 本地表名'))
+  assert(!JSON.stringify(docs).includes('按主题查找相同规则'))
+  assert(localIndex().includes('|地区|1|'))
   assert(!/本地表名|地区|本地研究说明/.test(JSON.stringify(docs)))
   const second=save('年份',{...record,previous:first.id,summary:'补充处理依据',share})
   assert.equal(second.edition,2)
@@ -653,6 +726,10 @@ test('同名跨主题、平行事项与修订各自计版，旧引用始终指�
   assert.equal(run(['impact',first.id]).downstream[0].id,table.id)
   const revised=run(['preview']).docs
   assert(revised['README.md'].includes('教学规则 · 第2版'))
+  assert(revised['README.md'].includes('已共享 2 项，来源或上游待复核 1 项'))
+  assert.match(localIndex(),/\|年份\|2\|\d+\|1\|/)
+  assert(catalog().includes('items/v3.md)|未标注|0|只读原始数据|0|待复核|'))
+  assert(!catalog().includes('items/v1.md'))
   assert(revised['items/v3.md'].includes('待复核'))
   assert(!revised['items/v3.md'].includes('教学规则'))
   assert(fs.readFileSync(path.join(dir,'.research-memory/views/items/v4.md'),'utf8').includes('替代同一事项第1版'))

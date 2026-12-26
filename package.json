@@ -1,6 +1,6 @@
 {
   "name": "research-memory-cli",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Project-local research records, evidence checks and reproducible handoffs for AI-assisted research",
   "type": "module",
   "private": true,

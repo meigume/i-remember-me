@@ -8,9 +8,11 @@ I remember why three rows disappeared, which year I used and which table to reru
 
 Start with Codex, continue in DSH, then ask Antigravity to change one assumption. Next month, pick up where you left off.
 
-> **v1.1.0** · Start offline. [Connect an assistant](docs/assistants.md) · See chapter 28 for test coverage.
+> **v1.1.1** · Start offline. [Connect an assistant](docs/assistants.md) · See chapter 28 for test coverage.
 
 ## One book list, two research questions
+
+**Choose where to read data and where to save results separately.** The first task can register the current folder. Confirm the project folder first and ask separately for each independent direction. In central mode, run `hub locations` to check registered folders locally. Resolve unavailable paths before writing. Keep the list private because it contains local paths.
 
 **Record a shared rule once. Keep each study’s decisions and progress separate.**
 
@@ -43,9 +45,13 @@ flowchart TD
 
 Keep the original entry. When you say “Continue the book preferences study,” the assistant can see why the title still counts. **Shared means reusable within your own research.** All three levels fit in one local memory folder.
 
-> This fictional example illustrates the design. In v1.1.0, include the study name in each record title and link to shared evidence. Automatic grouping by study is still in development.
+> This is a fictional example. Give each study a name and select it when resuming work. The local table lists results and review alerts by study. Study names stay local by default. [See an example](docs/release.md)
 
 **Examples of assistant handoffs**
+
+**Can you still use last month's table?** The local progress page groups results by topic and shows how many have registered files or need review. The private repository counts only approved summaries. Local topic names and counts of unshared results stay off that page.
+
+**Which tables need review when a rule changes?** Open the local resource and rule catalog from the progress page. Find a result by tag, check its sources, rule and downstream count, then follow its link for evidence. Identical rules are grouped within each topic. Counts include only recorded dependencies. Links to earlier editions stay with those editions.
 
 **Why did the total rise from 10 to 18?** In the teaching test, Codex records a contract worth 10. DSH adds one worth 8 with no signing date. Antigravity groups by announcement year. Codex checks the difference. The extra 8 comes from including a previously undated contract. The original result stays available.
 
@@ -157,7 +163,7 @@ The animation uses [legacy CLI examples](examples/handoff.js), fictional data an
 
 Download the package and checksum list from the same release. Verify SHA256 before installation.
 
-[Source ZIP v1.1.0](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-1.1.0-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-cli-1.1.0.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.1.0) · [中文](README.md)
+[Source ZIP v1.1.1](https://github.com/meigume/i-remember-me/releases/download/v1.1.1/research-memory-1.1.1-source.zip) · [Offline TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.1.1/research-memory-cli-1.1.1.tgz) · [Checksums](https://github.com/meigume/i-remember-me/releases/download/v1.1.1/SHA256SUMS-1.1.1.txt) · [Release](https://github.com/meigume/i-remember-me/releases/tag/v1.1.1) · [中文](README.md)
 
 ### 7 Installation and manual setup
 
@@ -195,14 +201,14 @@ Install [Node.js](https://nodejs.org/en/download) 24.14 or newer. Place the ZIP 
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-1.1.0-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-1.1.0.txt
+Get-FileHash ./research-memory-1.1.1-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.1.1.txt
 ```
 
 Continue only if the matching hash agrees. This example creates two new folders in your home. Replace the last path with an existing global skills folder recognized by your client. Repeat that line for each distinct skills directory.
 
 ```powershell
-Expand-Archive ./research-memory-1.1.0-source.zip ./tools -ErrorAction Stop
+Expand-Archive ./research-memory-1.1.1-source.zip ./tools -ErrorAction Stop
 node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
 if ($LASTEXITCODE) { throw "Install stopped" }
 $cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json
@@ -469,6 +475,7 @@ flowchart TD
 | Handoff | Read updates |
 | Conflicting findings | Keep both and ask |
 | Interruption | Keep open tasks |
+| Connection lost during a private sync | Read back every managed page and pause if the result is uncertain |
 
 ```mermaid
 flowchart TD

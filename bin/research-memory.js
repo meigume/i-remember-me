@@ -21,8 +21,9 @@ const help = [
   'Research Memory · Node.js 24.14+',
   'hub assistants | hub assistant NAME enable|disable|link [ABS_SKILLS] | hub check-sources -',
   'hub graph ID | hub sync-status | hub schedule daily|sync-due ABS_PYTHONW [--apply]',
-  'install ABS_MEMORY ABS_LIBRARY | hub skills ABS_SKILLS | hub register TOPIC [ALIAS...] | hub locate TOPIC',
-  'hub status | hub begin AGENT TOPIC | hub finish TASK AGENT - --offline | hub backup | hub upgrade',
+  'install ABS_MEMORY ABS_LIBRARY | hub skills ABS_SKILLS | hub register TOPIC [ALIAS...] | hub locate TOPIC | hub locations',
+  'hub status | hub begin AGENT TOPIC [FOCUS] | hub finish TASK AGENT - --offline | hub backup | hub upgrade',
+  'Use direction=NAME as FOCUS to resume a specific research direction with handoff or begin.',
   'safety [--github]  Check local Git exposure. Only --github queries GitHub visibility.',
   'register NAME [ALIAS...] | locate NAME | preflight [ROOT]',
   'init [--library] [--assistants [--name NAME | --no-index]] | setup | status | project TOPIC | search WORDS | detail ID | history ID | impact ID',
@@ -31,6 +32,7 @@ const help = [
   'start-local AGENT TOPIC - | finish-local TASK AGENT - (offline, new data files only)',
   'diff [OLD_ID] NEW_ID | handoff TOPIC [FOCUS] | reserve TASK AGENT PLAN.json|- | release TASK AGENT',
   'finish TASK AGENT INPUT.json|-|unchanged [--offline|--defer-sync]',
+  'record-local TASK AGENT -|unchanged (no network, approved auto-sync summaries queued)',
   'tag LABEL ID | freeze LABEL ID... | verify LABEL | export LABEL NEW_DIR',
   'build | check | signal AGENT TOPIC | audit | daily [--offline] | backup | restore BACKUP_ID NEW_DIR',
   'review-source AGENT INPUT.json|- | source-reviews',
@@ -216,6 +218,9 @@ function run(db,cmd,args) {
     case 'locate':
       assert(hub);size(1)
       return identify(db,a)
+    case 'locations':
+      assert(hub);size(0)
+      return db.prepare('SELECT name FROM project ORDER BY name').all().map(({name})=>identify(db,name))
     case 'skills':
       assert(hub);size(1)
       return installSkills(a)
@@ -274,15 +279,18 @@ function run(db,cmd,args) {
         db.prepare('UPDATE task SET baseline=? WHERE id=?').run(base,t.id)
         return {task:t.id,baseline:base,changed:records.filter(r=>r.id>t.baseline).map(compact)}
       })
+    case 'record-local':
     case 'finish-local':
     case 'finish': {
       size(3,4)
       const combined=cmd==='finish-local'
       if(combined)assert(args.length===3 && c==='-','仅接受标准输入的本地成果记录')
-      const offline=combined || args[3]==='--offline'
-      const defer=args[3]==='--defer-sync'
-      assert(args.length===3||offline||defer,'未知结清选项')
+      const local=cmd==='record-local'
+      if(local)assert(args.length===3&&['-','unchanged'].includes(c),'本地登记只接受标准输入或 unchanged，不接受联网选项')
+      assert(args.length===3||['--offline','--defer-sync'].includes(args[3]),'未知结清选项')
       const data=c==='unchanged'?undefined:readInput(c)
+      const offline=combined || args[3]==='--offline' || (local&&!data?.share)
+      const defer=args[3]==='--defer-sync'||(local&&Boolean(data?.share))
       if(offline && data)assert(data.share==null,'离线记录不得附带共享摘要')
       const batch=defer||Boolean(hub&&!offline&&data?.share&&data.stage!=='delivery'&&state(db,'github')?.auto)
       const receipt=lock(()=>{
@@ -313,7 +321,8 @@ function run(db,cmd,args) {
             paired&&row.share?digestPath('items/v'+row.id+'.md'):'not-requested',remote:'not-sent'}
         }
         if(batch)receipt.github={deferred:true,verified:false}
-        else if(data && !offline && (!hub||data.share) && state(db,'github')?.auto) receipt.github=sync(db,'auto')
+        else if(!local && data && !offline && (!hub||data.share) && state(db,'github')?.auto) receipt.github=sync(db,'auto')
+        if(local)receipt.contacted=false
         if(receipt.delivery&&receipt.github)receipt.delivery.remote=batch?'deferred':receipt.github.verified?'verified':'unverified'
         return receipt
       } catch (error) {
@@ -552,7 +561,7 @@ function main([cmd,...args]) {
     assert.equal(args.length,2)
     return console.log(json(restore(...args)))
   }
-  const db=open(['safety','check-sources','assistants','graph','sync-status','schedule'].includes(cmd))
+  const db=open(['safety','check-sources','assistants','graph','sync-status','schedule','locations','locate'].includes(cmd))
   try { console.log(json(run(db,cmd,args))) }
   finally {db.close()}
 }

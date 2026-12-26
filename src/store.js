@@ -105,7 +105,7 @@ export function edition(db,topic,item,n) {
 }
 const baseline = (db, topic) => db.prepare('SELECT coalesce(max(id),0) AS id FROM record WHERE topic=?').get(topic).id
 export const tags = db => db.prepare('SELECT * FROM tag ORDER BY version').all()
-export const compact = r => ({ id:r.id, topic:r.topic, item:r.item, edition:r.edition, stage:r.stage, summary:r.summary, depends:r.depends })
+export const compact = r => ({ id:r.id, topic:r.topic, item:r.item, edition:r.edition, stage:r.stage, summary:r.summary, depends:r.depends, ...(r.direction===undefined?{}:{direction:r.direction}) })
 
 export function lookup(rows, query) {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -116,26 +116,39 @@ export function lookup(rows, query) {
 }
 export function handoff(db, topic, focus) {
   safeName(topic)
+  const directionMatch=typeof focus==='string'&&focus.startsWith('direction=')? /^direction=(.+)$/u.exec(focus):null
+  assert(!focus?.startsWith('direction=')||directionMatch,'方向名称不能为空')
+  const direction=directionMatch?.[1]
+  if(direction!==undefined)safeName(direction)
+  const searchFocus=directionMatch?undefined:focus
   const base = baseline(db,topic), rows = current(db)
   const others = db.prepare('SELECT id,agent,started FROM task WHERE topic=? AND closed IS NULL').all(topic)
-  const lessons = lookup(rows.filter(r => r.lesson), focus || topic).map(r => ({ id:r.id, lesson:r.lesson }))
-  const records = rows.filter(r=>r.topic===topic).reverse()
-  const focused=focus?lookup(records,focus):[]
-  const chosen=[...new Set([...focused,...records])].slice(0,4)
-  const linked=new Set(chosen.map(r=>r.id))
+  const related=r=>direction===undefined||r.direction===direction||r.direction==='公共'
+  const scopedRows=direction===undefined?rows:rows.filter(related)
+  let lessons = lookup(scopedRows.filter(r => r.lesson), searchFocus || topic).map(r => ({ id:r.id, lesson:r.lesson }))
+  const records = scopedRows.filter(r=>r.topic===topic).reverse()
+  const focused=searchFocus?lookup(records,searchFocus):[]
+  const prioritized=direction===undefined?records:[...records.filter(r=>r.direction===direction),...records.filter(r=>r.direction==='公共')]
+  const chosen=[...new Set([...focused,...prioritized])].slice(0,4)
+  const linked=new Set((direction===undefined?chosen:records).map(r=>r.id))
   for(const r of rows.slice().reverse())if(linked.has(r.id))for(const v of r.depends)linked.add(v)
+  if(direction!==undefined)lessons=rows.filter(r=>linked.has(r.id)&&r.lesson).map(r=>({id:r.id,lesson:r.lesson}))
   const reviewed=[]
   const risk=problems(rows.filter(r=>linked.has(r.id)),reviewed)
   const recent=chosen.map(r=>({...compact(r),agent:r.agent,created:r.created,rule:r.rule,
     files:r.files.map(f=>f.path),sample:r.sample,review:risk.get(r.id)??[],reviewed:reviewed.filter(x=>x.id===r.id),next:r.next}))
   const next=risk.size?'核实有变化的文件或上游':recent.find(r=>r.next)?.next||'核对目标和来源'
-  return {baseline:base,others,count:records.length,recent,lessons,next}
+  const affected=direction===undefined?[]:records.filter(r=>r.direction===direction&&risk.has(r.id))
+    .map(r=>({...compact(r),review:risk.get(r.id)}))
+  return {baseline:base,others,count:records.length,recent,lessons,next,...(direction===undefined?{}:{direction,affected})}
 }
 export function identify(db,label){
   const row=db.prepare('SELECT p.* FROM project p JOIN alias a ON a.project=p.id WHERE a.label=?').get(safeName(label).normalize('NFKC').toLowerCase())
   if(!row)return {status:'missing'}
   let status='unavailable'
-  try {if(fs.realpathSync(row.directory)===row.directory)status='found'} catch(error){if(error.code!=='ENOENT')throw error}
+  try {
+    if(fs.realpathSync(row.directory)===row.directory&&fs.lstatSync(row.directory).isDirectory())status='found'
+  } catch(error){if(!['ENOENT','ENOTDIR','EACCES','EPERM'].includes(error.code))throw error}
   return {...row,status}
 }
 export function registerAt(db,name,aliases=[]){
@@ -185,6 +198,7 @@ export function begin(db, agent, topic, focus) {
   safeName(agent)
   const brief=handoff(db,topic,focus),base=brief.baseline
   const id = db.prepare('INSERT INTO task(agent,topic,baseline,started) VALUES(?,?,?,?)').run(agent,topic,base,now()).lastInsertRowid
+  if(brief.direction!==undefined)setState(db,'taskDirection:'+id,brief.direction)
   if(hub)setState(db,'workspace:'+id,root)
   return {task:id,...brief}
 }
@@ -207,9 +221,12 @@ export function checkSources(files){
     catch(error){throw Error('来源第 '+(index+1)+' 项：'+(error.code==='ENOENT'?'文件缺失':error.code&&error.code!=='ERR_ASSERTION'?'无法读取':error.message))}
   })
 }
-function prepare(input, old, rows, task) {
+function prepare(input, old, rows, task, taskDirection) {
   const { item, previous, summary, rule='', next='', stage='current', lesson='', tags=[], files=[], depends=[], share=null } = input
-  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample','localOnly','localSummary'].includes(k)), '存在未知字段，请参阅模板')
+  assert(Object.keys(input).every(k=>['item','previous','summary','rule','next','stage','lesson','tags','files','depends','share','sample','localOnly','localSummary','direction'].includes(k)), '存在未知字段，请参阅模板')
+  const direction=input.direction??taskDirection
+  if(direction!==undefined)safeName(direction)
+  assert(taskDirection===undefined||direction===taskDirection,'记录方向与 begin 选择不符')
   assert(input.localOnly===undefined || typeof input.localOnly==='boolean','localOnly 须为布尔值')
   const localOnly=old?.localOnly || input.localOnly || Boolean(input.localSummary)
   if(old?.localSummary)assert(input.localSummary,'修订时请更新本地摘要')
@@ -241,7 +258,7 @@ function prepare(input, old, rows, task) {
   assert(!parents.some(r=>r.topic===task.topic && r.item===item),'不能直接或间接引用自身')
   assert(problems(parents).size===0,'上游来源待复核')
   const sources=checkSources(files).sort((a,b)=>a.path<b.path?-1:1)
-  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample,...(localOnly?{localOnly:true}:{}),...(input.localSummary?{localSummary:input.localSummary}:{}) }
+  return { summary,rule,next,stage,lesson,tags:tags.slice().sort(),files:sources,depends:refs,share,sample,...(direction===undefined?{}:{direction}),...(localOnly?{localOnly:true}:{}),...(input.localSummary?{localSummary:input.localSummary}:{}) }
 }
 export function taskFor(db, id, agent) {
   const task = db.prepare('SELECT * FROM task WHERE id=? AND agent=? AND closed IS NULL').get(number(id),agent)
@@ -318,16 +335,19 @@ export function compare(db,newId,oldId){
 }
 export function finish(db, id, agent, input) {
   const t=taskFor(db,id,agent)
-  assert.equal(t.baseline,baseline(db,t.topic),'同主题发生变化，请先 project 复核并 refresh')
+  const taskDirection=state(db,'taskDirection:'+t.id)??undefined
+  assert.equal(t.baseline,baseline(db,t.topic),'同主题记录发生变化，请先 project 复核并 refresh')
   let result='unchanged', version=null
   if (input!==undefined) {
     assert(input && typeof input==='object' && !Array.isArray(input), '需要记录对象')
     const rows=current(db)
+    const requestedDirection=input.direction??taskDirection
     const old=rows.find(r=>r.topic===t.topic && r.item===input.item)
+    assert(!old||old.direction===requestedDirection,'同主题已有同名事项，请沿用原方向或另取事项名称')
     if(old && state(db,'library') && !Object.hasOwn(input,'tags')){
       input={...input,tags:old.tags.filter(t=>t!=='已核关系')}
     }
-    const body=prepare(input,old,rows,t)
+    const body=prepare(input,old,rows,t,taskDirection)
     if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='reservation'").get()){
       const writer=db.prepare("SELECT task FROM reservation WHERE resource=? AND task<>? AND mode='write'")
       for(const file of body.files)assert(!writer.get(resourceKey(file.path),t.id),'来源正在由另一任务写入，请等候并复核')

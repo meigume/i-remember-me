@@ -13,6 +13,7 @@ function destination(folder) {
   return 'research-memory/'+folder+'/'
 }
 const oid=s=>createHash('sha1').update('blob '+Buffer.byteLength(s)+'\0'+s).digest('hex')
+class InterruptedWrite extends Error {}
 function api(query,variables) {
   // 只重试偶发网络故障下的查询。提交结果不明时保留待核验状态，禁止盲目重发。
   let result
@@ -24,6 +25,7 @@ function api(query,variables) {
     if(result.status===0)break
     if(result.error?.code==='ENOENT')throw Error('未找到 GitHub CLI，请核对 gh 的安装位置')
     const temporary=result.error?.code==='ETIMEDOUT' || /timeout|timed out|connection reset|forcibly closed|unexpected EOF|HTTP 50[234]\b/i.test(result.stderr??'')
+    if(temporary && query.startsWith('mutation('))throw new InterruptedWrite('提交响应中断，请回读远端')
     if(!temporary || !query.startsWith('query(') || attempt===2)
       throw Error(temporary?'GitHub 网络连接中断，请检查远端后重试 sync':'GitHub 请求未完成，请检查 gh 登录、网络和权限。重试 sync 前核对远端')
   }
@@ -152,6 +154,13 @@ export function sync(db,approval,auto=false,expected=null,review=null) {
     throw error
   }
 }
+// 提交响应中断时只允许查询。完整结果必须包括已删除的页面。
+export function verifyBatch(paths,before,expected,remote,interrupted) {
+  if(paths.every(p=>Object.hasOwn(remote,p)&&remote[p]===(expected[p]??null)))return
+  if(interrupted&&paths.every(p=>Object.hasOwn(remote,p)&&remote[p]===before[p]))
+    throw Error('远端仍为原版，保留待核对状态，请核对后再同步')
+  throw Error('远端回读不一致，暂停同步并检查独立修改')
+}
 function syncReviewed(db,config,docs,actual,auto,review) {
   const key=tracking(config)
   const {files={},pending=null}=state(db,key)??{}
@@ -176,6 +185,7 @@ function syncReviewed(db,config,docs,actual,auto,review) {
     assert.equal(preview(db).approval,actual,'本地内容已变化，需重新核对')
     if(state(db,'library')==='paired')checkMirror(docs)
   }
+  let interrupted=false
   if(count) {
     transaction(db,()=>{
       claim()
@@ -185,10 +195,15 @@ function syncReviewed(db,config,docs,actual,auto,review) {
     const input={branch:{repositoryNameWithOwner:config.repo,branchName:config.branch},
       expectedHeadOid:before.head,message:{headline:'Update reviewed research notes ('+count+' files)'},
       fileChanges:{additions:batch.additions,deletions:batch.deletions}}
-    api('mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}',{input})
+    try {
+      api('mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}',{input})
+    } catch(error) {
+      if(!(error instanceof InterruptedWrite))throw error
+      interrupted=true
+    }
   }
   const after=count?inspect():before
-  for(const p of paths)assert.equal(after.files[p],batch.files[p]??null,'远端回读不一致')
+  verifyBatch(paths,before.files,batch.files,after.files,interrupted)
   transaction(db,()=>{
     claim()
     setState(db,key,{files:batch.files,pending:null})

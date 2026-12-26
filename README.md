@@ -8,9 +8,11 @@
 
 今天用 Codex，明天用 DSH，再交给 Antigravity 换个统计口径。一个月后，你依然可以接着做。
 
-> **v1.1.0** · 从本地开始。[接入助手](docs/assistants.md) · 验收范围见第 28 章。
+> **v1.1.1** · 从本地开始。[接入助手](docs/assistants.md) · 验收范围见第 28 章。
 
 ## 一份书目，两个研究方向
+
+**数据从哪里读，成果保存在哪里，分别确认。** 首次开始任务可能登记当前目录。先选好项目位置，独立方向单独确认。集中模式下用 `hub locations` 在本地查看登记位置和可用状态，目录失效时先核实。位置清单含本机路径，请勿公开。
 
 **共用的规则只记一次，每个方向都记得自己做到了哪一步。**
 
@@ -43,9 +45,13 @@ flowchart TD
 
 原始记录保留。下次说“继续研究选书偏好”，助手就有依据保留这一行。**“公共”只表示可在自己的研究中复用。** 这三层都在同一份本地共享记忆里，无需再建三个文件夹。
 
-> 这是虚构的教学案例。使用 v1.1.0 时，可在成果标题中注明研究方向，引用共用依据。按方向自动归类的功能仍在开发中。
+> 这是虚构的教学案例。为各个方向命名，接续时选定方向，即可在本地方向表查看成果和复核提示。方向名称默认留在本地。[查看操作示例](docs/release.md)
 
 **不同助手如何接着做**
+
+**上次用的表还能接着用吗？** 打开本地研究进度首页，按主题查看成果数、文件登记情况和待复核数。私库首页只汇总获准共享的成果，不展示本地主题或未共享数量。
+
+**改了规则，哪些表要复查？** 从本地进度首页打开「数据资源与处理规则总目录」。按标签找到成果，检查来源、规则和下游数量，点击成果查看依据。同主题的相同规则会集中列出。下游数只包括已登记的引用，旧版引用不会自动转给新版。
 
 **合同总额为什么从 10 万元变成 18 万元？** 教学测试中，Codex 记录一份 10 万元的合同，DSH 补入一份缺签约日的 8 万元合同。Antigravity 改按公告年统计，Codex 接手后查明，多出的 8 万元来自原先无法计入的合同。旧结果仍可追溯。
 
@@ -157,7 +163,7 @@ flowchart TD
 
 请下载同一版本的安装包和校验清单，核对 SHA256 后再安装。
 
-[下载 v1.1.0 源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-1.1.0-source.zip) · [离线包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/research-memory-cli-1.1.0.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v1.1.0/SHA256SUMS-1.1.0.txt) · [发行页](https://github.com/meigume/i-remember-me/releases/tag/v1.1.0) · [English](README_EN.md)
+[下载 v1.1.1 源码 ZIP](https://github.com/meigume/i-remember-me/releases/download/v1.1.1/research-memory-1.1.1-source.zip) · [离线包 TGZ](https://github.com/meigume/i-remember-me/releases/download/v1.1.1/research-memory-cli-1.1.1.tgz) · [校验清单](https://github.com/meigume/i-remember-me/releases/download/v1.1.1/SHA256SUMS-1.1.1.txt) · [发行页](https://github.com/meigume/i-remember-me/releases/tag/v1.1.1) · [English](README_EN.md)
 
 ### 7 安装流程与手动安装
 
@@ -195,14 +201,14 @@ flowchart TD
 
 ```powershell
 node --version
-Get-FileHash ./research-memory-1.1.0-source.zip -Algorithm SHA256
-Get-Content -Encoding UTF8 ./SHA256SUMS-1.1.0.txt
+Get-FileHash ./research-memory-1.1.1-source.zip -Algorithm SHA256
+Get-Content -Encoding UTF8 ./SHA256SUMS-1.1.1.txt
 ```
 
 仅在哈希与同名行一致后继续。示例在用户主目录下建立两个新目录。将最后一条命令中的路径换成客户端实际使用的、已存在的全局 skills 目录。每个不同的技能目录执行一次。
 
 ```powershell
-Expand-Archive ./research-memory-1.1.0-source.zip ./tools -ErrorAction Stop
+Expand-Archive ./research-memory-1.1.1-source.zip ./tools -ErrorAction Stop
 node ./tools/bin/research-memory.js install "$HOME/ResearchMemory" "$HOME/ResearchLibrary"
 if ($LASTEXITCODE) { throw "Install stopped" }
 $cfg = Get-Content -Raw -Encoding UTF8 "$HOME/.i-remember-me/config.json" | ConvertFrom-Json
@@ -469,6 +475,7 @@ flowchart TD
 | 接续已完成的研究 | 读取新成果 |
 | 结论相互矛盾 | 保留双方依据，请用户判断 |
 | 助手意外中断 | 保留未结任务 |
+| 私库写入时网络中断 | 只读核对全部受管页面，结果不明时暂停 |
 
 ```mermaid
 flowchart TD

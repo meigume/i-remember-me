@@ -228,5 +228,7 @@ If a collaborator edits a tracked page, run `pull` to save the incoming changes 
 
 ## 延后批次
 
+普通任务可从标准输入运行 `record-local TASK AGENT -`。命令只保存本地记录并检查交付回执，不发起网络请求。没有新成果时用 `record-local TASK AGENT unchanged`。仅在项目已授权自动同步且本次明确给出核准的 share 摘要时才排队。未授权时拒绝带 share 的提交。查看 delivery 区分本地回读、摘要排队和远端核验。专门通过 start-local 登记的文件任务仍用 finish-local。
+
 已明确开启私库自动同步时，finish 加 --defer-sync 会在本地事务内记录首条摘要的到期时间。可自行安排每隔数分钟从项目目录运行 sync-due。无队列或未到期时不联网。30 分钟后核对绑定和摘要指纹，内容变化、远端冲突或失败回执会阻止继续自动发送。核实后按 preview 和 sync 的正常流程处理。普通自动同步、手动同步和联网 daily 可以提前发送整个批次。取消绑定会清除该绑定的排队状态。不要用延后模式保存禁止上传的材料。
 

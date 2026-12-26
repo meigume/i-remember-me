@@ -5,6 +5,14 @@ description: Use for research, reading, ideas, data changes or resuming earlier 
 
 # Research Memory
 
+Before creating files, separate shared inputs from project outputs. In central mode use `hub locations` locally and `hub locate TOPIC` to check a registered directory. Ask for one destination at a time for a new project, a separate direction, a move or an unclear location. Confirm the destination before the first begin, which can register the working directory. Keep using a confirmed location for routine work. If unavailable, stop and check the path. Keep the location list local. Registration grants no write or upload permission.
+
+For a regular task that should close without network access, use `record-local TASK AGENT -` with a record on standard input. Use `unchanged` instead of `-` if nothing changed. Check the delivery receipt. An explicitly approved share is queued only when auto-sync has already been authorized. Omit share for private work. Never retry a denied transfer by queuing it. A task opened with start-local still requires finish-local for new files.
+
+Check three scopes when resuming work. Reuse applicable sources and methods across projects. Retrieve the project's shared references, data and definitions. Then check the selected study's assumptions, sample choices, decisions, results, failed attempts and next steps. Preserve old records and cite the versions actually used. Keep a single question under its existing topic. Confirm new study boundaries before reorganizing earlier work.
+
+When a topic has several research questions, read the local direction list and use the exact focus `direction=NAME` with handoff or begin. Keep direction names local. Save the direction in the record's `direction` field and include only verified evidence in depends. Confirm an ambiguous choice before writing. Recheck affected work when shared inputs change. No direction grants permission to sync.
+
 Pass the intended files and any localSummary or share together to check-sources before finish. Keep units in words in both summaries (for example, “每小时 3 篇” or “3 articles per hour”). Stop if a path or sensitive content is present. Never strip separators to disguise private data.
 
 In centralized mode use the installed CLI with the hub prefix. Check assistants and use your actual enabled identity (Codex, DSH, Antigravity or a registered client). Locate the unique project, use its canonical name and directory, then handoff for reading or begin for writing. Reserve inputs and outputs. Before finish, check-sources - accepts a JSON object with files. When check flags appendOnly, verify the added paragraph, downstream effects and original result before review-source. Never clear a correction automatically. Use audit for unfinished writes and graph for local dependencies. Stay offline unless explicitly authorized.
