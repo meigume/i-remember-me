@@ -10,6 +10,43 @@ Start with Codex, continue in DSH, then ask Antigravity to change one assumption
 
 > **v1.1.0** · Start offline. [Connect an assistant](docs/assistants.md) · See chapter 28 for test coverage.
 
+## One book list, two research questions
+
+**Record a shared rule once. Keep each study’s decisions and progress separate.**
+
+Imagine two studies of campus reading. One measures reading speed. The other examines book preferences. A reader logged a title but no reading time. Do you keep the entry?
+
+```mermaid
+flowchart TD
+    M["Personal research memory"]
+    G["Shared across projects"]
+    P["Project · Campus reading"]
+    Q["Project · Campus travel"]
+    S["Reading speed"]
+    T["Book preferences"]
+    U["Commute time"]
+    M --> G
+    G -->|Shared rules| P
+    G -->|Shared rules| Q
+    P --> S
+    P --> T
+    Q --> U
+    S --> X["No duration, omit from speed estimates"]
+    T --> Y["Valid title, count the selection"]
+```
+
+| Memory level | What to record | Who can reuse it |
+| --- | --- | --- |
+| Across projects | Data sources, common processing rules, geographic codes and research methods | All projects |
+| Project | Background, key references, base data, shared variables and a list of studies | Every study in the project |
+| Individual study | Hypotheses, variables, sample choices, decisions, regression results, failed attempts, versions and next steps | That study |
+
+Keep the original entry. When you say “Continue the book preferences study,” the assistant can see why the title still counts. **Shared means reusable within your own research.** All three levels fit in one local memory folder.
+
+> This fictional example illustrates the design. In v1.1.0, include the study name in each record title and link to shared evidence. Automatic grouping by study is still in development.
+
+**Examples of assistant handoffs**
+
 **Why did the total rise from 10 to 18?** In the teaching test, Codex records a contract worth 10. DSH adds one worth 8 with no signing date. Antigravity groups by announcement year. Codex checks the difference. The extra 8 comes from including a previously undated contract. The original result stays available.
 
 **Desktop handoff.** In a separate reading exercise, Codex set the grouping rule. DSH found a fivefold gap per entry. Antigravity reused the same groups and found a 3.28-fold gap per hour. Codex reproduced both results. All four records and summaries stayed local.
